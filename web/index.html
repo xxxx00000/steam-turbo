@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Steam 极速下载助手 · Steam Turbo</title>
+  <link rel="icon" type="image/png" href="/assets/icon.png" />
+  <link rel="stylesheet" href="/web/styles.css" />
+  <script>
+    window.__STEAM_TURBO_TOKEN__ = "__SESSION_TOKEN__";
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="/assets/icon.png" alt="Steam Turbo" class="brand-icon" />
+        <div>
+          <div class="brand-title">Steam 极速下载助手 <span class="badge-tag">Steam Turbo</span></div>
+          <div class="brand-sub" id="steamPathDisplay">正在检测 Steam 安装目录...</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" id="btnChangePath" title="修改 Steam 安装路径">更改目录</button>
+        <div class="status-pill" id="steamStatusPill">
+          <span class="dot"></span>
+          <span id="steamStatusText">检测中</span>
+        </div>
+        <button class="btn btn-primary" id="btnQuickScan">⚡ 一键全面体检</button>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <!-- Left Nav Rail -->
+      <aside class="sidebar">
+        <nav class="nav-list">
+          <button class="nav-item active" data-tab="scan">
+            <span class="nav-ico">🩺</span>
+            <span>一键体检</span>
+          </button>
+          <button class="nav-item" data-tab="optimize">
+            <span class="nav-ico">🚀</span>
+            <span>极速优化</span>
+          </button>
+          <button class="nav-item" data-tab="cdn">
+            <span class="nav-ico">🌐</span>
+            <span>节点测速</span>
+          </button>
+          <button class="nav-item" data-tab="monitor">
+            <span class="nav-ico">📡</span>
+            <span>实时监控 & 工具</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-card">
+          <div class="sidebar-card-title">当前生效配置</div>
+          <div class="kv-row"><span>下载地区</span><strong id="sideRegion">--</strong></div>
+          <div class="kv-row"><span>强制 IPv4</span><strong id="sideIpv4">--</strong></div>
+          <div class="kv-row"><span>关闭 HTTP/2</span><strong id="sideHttp2">--</strong></div>
+          <div class="kv-row"><span>单源 Socket</span><strong id="sideSockets">--</strong></div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="content">
+        <!-- Global Task Banner -->
+        <div class="task-banner hidden" id="taskBanner">
+          <div class="task-banner-top">
+            <span class="spinner"></span>
+            <span id="taskMessage">正在执行任务...</span>
+            <span class="task-progress-text" id="taskProgressText"></span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="taskProgressBar"></div></div>
+        </div>
+
+        <!-- Tab 1: Diagnostics -->
+        <section class="tab-panel active" id="tab-scan">
+          <div class="hero-grid">
+            <div class="card score-card">
+              <div class="score-ring" id="scoreRing">
+                <div class="score-num" id="scoreNum">--</div>
+                <div class="score-label">健康评分</div>
+              </div>
+              <div class="score-meta">
+                <h2 id="scanHeadline">点击右上角「一键全面体检」开始诊断</h2>
+                <p id="scanSubline">将自动排查海外锁区、路由器 IPv6 软件 NAT66 500M 墙、单主机 Socket 上限、代理冲突、磁盘介质与 Hosts 劫持。</p>
+                <div class="hero-btns">
+                  <button class="btn btn-primary" id="btnRunScan">开始全面体检</button>
+                  <button class="btn btn-accent" id="btnJumpOptimize">按体检建议去优化 →</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card benchmark-card">
+              <div class="card-header">
+                <div>
+                  <h3>IPv4 vs IPv6 并发测速对比</h3>
+                  <p class="muted">纯内存拉取双栈高速镜像（不写磁盘），专抓路由器 NAT66 500M 瓶颈</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btnRunBenchmark">开始对比测速</button>
+              </div>
+              <div class="bench-bars">
+                <div class="bench-row">
+                  <div class="bench-label"><span>IPv4 (硬件加速链路)</span><strong id="benchV4Val">--</strong></div>
+                  <div class="bar-track"><div class="bar-fill bar-cyan" id="benchV4Bar" style="width: 0%"></div></div>
+                </div>
+                <div class="bench-row">
+                  <div class="bench-label"><span>IPv6 (双栈 / NAT66)</span><strong id="benchV6Val">--</strong></div>
+                  <div class="bar-track"><div class="bar-fill bar-purple" id="benchV6Bar" style="width: 0%"></div></div>
+                </div>
+              </div>
+              <div class="bench-verdict muted" id="benchVerdict">点击右上角按钮运行 4 秒 6 线程实测对比。</div>
+            </div>
+          </div>
+
+          <h3 class="section-title">7 项核心诊断明细</h3>
+          <div class="findings-grid" id="findingsGrid">
+            <div class="empty-state">尚未运行体检，点击「开始全面体检」获取本机详细分析报告。</div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Optimize & Backup -->
+        <section class="tab-panel" id="tab-optimize">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>选择优化方案预设</h3>
+                <p class="muted">点击预设即可自动填充推荐参数，支持下方微调后一键安全写入并重启 Steam</p>
+              </div>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chkAutoRestart" checked />
+                <span>应用后自动重启 Steam</span>
+              </label>
+            </div>
+            <div class="presets-grid" id="presetsGrid"></div>
+          </div>
+
+          <div class="opt-split">
+            <div class="card">
+              <h3>下载地区与并发参数微调</h3>
+              <div class="form-group">
+                <label for="selRegion">Steam 下载地区（CellIDServerOverride）</label>
+                <select id="selRegion" class="input-control"></select>
+              </div>
+              <div class="form-group checkbox-row">
+                <label class="switch-label">
+                  <input type="checkbox" id="chkUseDevCfg" checked />
+                  <span>启用 <code>steam_dev.cfg</code> 并发与双栈调优</span>
+                </label>
+              </div>
+              <div id="convarsContainer" class="convars-list"></div>
+            </div>
+
+            <div class="card preview-col">
+              <h3>将写入的 <code>steam_dev.cfg</code> 预览</h3>
+              <pre class="code-box" id="devCfgPreview"></pre>
+              <div class="apply-actions">
+                <button class="btn btn-primary btn-lg" id="btnApplyOpt">💾 安全备份、写入并应用优化</button>
+              </div>
+              <p class="muted small-note">提示：写入前会自动在 <code>backups/</code> 创建当前配置快照，并先优雅关闭 Steam 防止配置被客户端内存覆写。</p>
+
+              <hr class="divider" />
+              <div class="card-header">
+                <h3>历史备份与一键回滚</h3>
+                <button class="btn btn-ghost btn-sm" id="btnOpenBackups">打开备份目录</button>
+              </div>
+              <div class="backup-list" id="backupList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: CDN Probe -->
+        <section class="tab-panel" id="tab-cdn">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>国内 CDN 与周边 SteamCache 实时延迟 / TLS 握手探测</h3>
+                <p class="muted">同时检测 IPv4 与 IPv6 的 TCP 建连与 TLS 握手耗时（识别“ICMP Ping 低但 TLS 极慢”的拥塞节点）</p>
+              </div>
+              <button class="btn btn-primary" id="btnRunCdnProbe">开始全节点探测</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>节点域名</th>
+                    <th>说明</th>
+                    <th>IPv4 地址 / 延迟</th>
+                    <th>IPv6 地址 / 延迟</th>
+                    <th>结论</th>
+                  </tr>
+                </thead>
+                <tbody id="cdnTableBody">
+                  <tr><td colspan="5" class="empty-cell">点击「开始全节点探测」或运行一次「一键体检」即可查看实时结果。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 4: Monitor & Tools -->
+        <section class="tab-panel" id="tab-monitor">
+          <div class="monitor-top-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Steam 实时连接与下载监控</h3>
+                  <p class="muted">每 3 秒自动刷新 Steam 活跃 TCP 连接与 <code>content_log.txt</code> 最新速率</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btnRefreshMonitor">立即刷新</button>
+              </div>
+              <div class="stats-strip">
+                <div class="stat-box"><span>当前日志速率</span><strong id="monRate">--</strong></div>
+                <div class="stat-box"><span>近期峰值速率</span><strong id="monPeak">--</strong></div>
+                <div class="stat-box"><span>最近 CellID</span><strong id="monCell">--</strong></div>
+                <div class="stat-box"><span>下载协议栈</span><strong id="monProto">--</strong></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr><th>远端 IP</th><th>端口</th><th>协议</th><th>并发连接数</th></tr>
+                  </thead>
+                  <tbody id="monSocketsBody">
+                    <tr><td colspan="4" class="empty-cell">暂无活跃的外部 Steam 连接。</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>实用工具箱</h3>
+              <div class="tools-grid">
+                <button class="btn btn-secondary" data-tool="flush_dns">🧹 刷新系统 DNS 缓存</button>
+                <button class="btn btn-secondary" data-tool="launch_steam">▶️ 启动 Steam</button>
+                <button class="btn btn-secondary" data-tool="shutdown_steam">⏹️ 安全关闭 Steam</button>
+                <button class="btn btn-secondary" data-tool="open_steam_settings">⚙️ 打开 Steam 下载设置</button>
+                <button class="btn btn-secondary" data-tool="open_steam_console">💻 打开 Steam 控制台</button>
+                <button class="btn btn-secondary" data-tool="open_logs_dir">📂 打开 Steam 日志目录</button>
+              </div>
+
+              <div class="guide-box">
+                <h4>💡 路由器 NAT66 500M 瓶颈治本提示</h4>
+                <p>如果本工具检测出你的电脑拿到了 <code>fd...</code> 内网 IPv6 且 IPv6 测速卡在 500 Mbps 左右，说明二级路由器在通过软件 NAT66 转发 IPv6。除了在本工具开启「强制仅走 IPv4 下载」外，登录二级路由器后台将 <strong>IPv6 模式从 NAT66 改为穿透/中继（Passthrough/Relay）</strong>（或光猫改桥接由主路由拨号），即可让全屋所有设备跑满千兆 IPv6。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>最近 <code>content_log.txt</code> 各节点实测吞吐记录</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>类型</th><th>服务器主机</th><th>耗时</th><th>传输字节</th><th>平均速率</th></tr>
+                </thead>
+                <tbody id="monStatsBody">
+                  <tr><td colspan="5" class="empty-cell">暂无最近完成的节点统计记录。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/web/app.js"></script>
+</body>
+</html>
