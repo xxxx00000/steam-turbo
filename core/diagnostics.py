@@ -195,25 +195,34 @@ def compare_dns_resolvers(host: str = "dl.steam.clngaa.com") -> dict[str, Any]:
         {"name": "腾讯 DNSPod (119.29.29.29)", "server": "119.29.29.29"},
         {"name": "114DNS (114.114.114.114)", "server": "114.114.114.114"},
     ]
-    ps_tpl = (
+    name_by_server = {r["server"]: r["name"] for r in resolvers}
+    servers_ps = ",".join(f"'{r['server']}'" for r in resolvers)
+    ps_cmd = (
         "$ErrorActionPreference='SilentlyContinue'; "
-        "$items = @({items}); "
-        "$out = foreach ($it in $items) {{ "
-        "  $r = if ($it.s) {{ Resolve-DnsName -Name '{host}' -Type A -Server $it.s -DnsOnly -ErrorAction SilentlyContinue }} "
-        "       else {{ Resolve-DnsName -Name '{host}' -Type A -ErrorAction SilentlyContinue }}; "
-        "  $ips = @($r | Where-Object {{ $_.Type -eq 'A' }} | Select-Object -ExpandProperty IPAddress); "
-        "  [PSCustomObject]@{{ name=$it.n; server=$it.s; ips=$ips }} "
-        "}}; $out | ConvertTo-Json -Depth 3 -Compress"
+        f"$servers = @({servers_ps}); "
+        "$out = foreach ($s in $servers) { "
+        f"  $r = if ($s) {{ Resolve-DnsName -Name '{host}' -Type A -Server $s -DnsOnly -ErrorAction SilentlyContinue }} "
+        f"       else {{ Resolve-DnsName -Name '{host}' -Type A -ErrorAction SilentlyContinue }}; "
+        "  $ips = @($r | Where-Object { $_.Type -eq 'A' } | Select-Object -ExpandProperty IPAddress); "
+        "  [PSCustomObject]@{ server=$s; ips=$ips } "
+        "}; $out | ConvertTo-Json -Depth 3 -Compress"
     )
-    items_ps = ",".join(f"@{{n='{r['name']}';s='{r['server']}'}}" for r in resolvers)
-    raw = _run_ps(ps_tpl.format(items=items_ps, host=host), timeout=8)
+    raw = _run_ps(ps_cmd, timeout=8)
     rows: list[dict[str, Any]] = []
     if raw:
         try:
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
                 parsed = [parsed]
-            rows = parsed
+            for item in parsed:
+                srv = str(item.get("server") or "")
+                rows.append(
+                    {
+                        "name": name_by_server.get(srv, srv or "系统默认 DNS"),
+                        "server": srv,
+                        "ips": item.get("ips") or [],
+                    }
+                )
         except Exception:
             pass
     return {"host": host, "rows": rows}
@@ -514,7 +523,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "region",
-                "title": "1. Steam 下载地区与节点调度",
+                "title": "Steam 下载地区与节点调度",
                 "level": "error" if (effective_cid == 41 or overseas_caches) else "warn",
                 "summary": f"当前区域为「{region_name}」"
                 + (f"，近期下载命中了 {len(overseas_caches)} 个海外 SteamCache 节点，跨国延迟与 TLS 握手可能严重拉低并发吞吐。" if overseas_caches else "，若非拥有高质量国际出口，建议改回自动检测或本地就近节点。"),
@@ -525,7 +534,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "region",
-                "title": "1. Steam 下载地区与节点调度",
+                "title": "Steam 下载地区与节点调度",
                 "level": "ok",
                 "summary": f"当前下载区域：{region_name}（近期日志未见海外慢速节点抢槽）",
                 "detail": f"近期命中的 CDN：{', '.join(content_log.get('domestic_cdns') or []) or '暂无近期下载记录'}",
@@ -542,7 +551,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "steam_throttle",
-                "title": "2. Steam 客户端限速与显示单位",
+                "title": "Steam 客户端限速与显示单位",
                 "level": "error",
                 "summary": f"检测到 Steam 启用了隐藏/手动下载限速：{throttle} KB/s（约 {round(throttle / 1024, 1)} MB/s）。",
                 "detail": f"{unit_tip}。优化器可一键为您清除此限速。",
@@ -552,7 +561,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "steam_throttle",
-                "title": "2. Steam 客户端限速与显示单位",
+                "title": "Steam 客户端限速与显示单位",
                 "level": "ok",
                 "summary": f"未设置 Steam 客户端下载限速；{unit_tip}。",
                 "detail": "请注意区分运营商带宽单位 Mbps 与 Steam 默认显示单位 MB/s（8 Mbps = 1 MB/s）。",
@@ -571,7 +580,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "ipv6_dualstack",
-                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
+                "title": "IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "error",
                 "summary": "本机仅获取了内网 ULA IPv6（fd...）且处于多级路由，Steam 默认优先走双栈 IPv6，极易触发路由器软件 NAT66 转发性能瓶颈。",
                 "detail": "多数家用路由器仅对 IPv4 开启硬件 NAT 加速，而 NAT66 依靠路由器 CPU 转发。建议开启「强制仅走 IPv4 下载」或运行上方「IPv4 vs IPv6 对比测速」验证。",
@@ -582,7 +591,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "ipv6_dualstack",
-                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
+                "title": "IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "ok",
                 "summary": "已启用 @bDisableDualStackDownloads 1，Steam 下载强制走 IPv4 硬件转发路径。",
                 "detail": "不影响系统其他软件的 IPv6 访问；若您的路由器和运营商 IPv6 直连性能优异，也可随时取消勾选。",
@@ -592,7 +601,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "ipv6_dualstack",
-                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
+                "title": "IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "warn" if net_info.get("double_nat") else "ok",
                 "summary": "未检测到 ULA NAT66 特征" + ("（但检测到多层内网路由）" if net_info.get("double_nat") else ""),
                 "detail": f"内网私网跳点：{', '.join(net_info.get('private_hops') or []) or '单层路由'}。建议运行「IPv4 vs IPv6 对比测速」确认哪条链路更快。",
@@ -605,7 +614,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "dev_cfg",
-                "title": "4. Steam 并发连接数与 HTTP/2 策略",
+                "title": "Steam 并发连接数与 HTTP/2 策略",
                 "level": "warn",
                 "summary": "尚未应用完整的并发优化参数（steam_dev.cfg），跨省或跨网 CDN 下单源吞吐易受 HTTP/2 窗口与默认 Socket 上限约束。",
                 "detail": "通过关闭 Windows HTTP/2 并放宽单主机最大并发 Socket 数（12~24），可让高速宽带充分跑满。",
@@ -615,7 +624,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "dev_cfg",
-                "title": "4. Steam 并发连接数与 HTTP/2 策略",
+                "title": "Steam 并发连接数与 HTTP/2 策略",
                 "level": "ok",
                 "summary": f"steam_dev.cfg 已生效（单主机 Socket 上限 {dev_cfg.get('max_sockets_per_host')}，HTTP/2 已关闭）。",
                 "detail": "已配置多源初始化与更快连接爬坡周期。",
@@ -631,7 +640,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "link_speed",
-                "title": "5. 物理网卡协商速率与无线信号",
+                "title": "物理网卡协商速率与无线信号",
                 "level": "error",
                 "summary": f"检测到当前主网卡协商速率仅 {primary_link} Mbps（百兆上限），百兆以上宽带绝无可能跑满！",
                 "detail": f"活跃网卡：{', '.join(nic_parts)}。若为有线连接，请检查网线是否损坏/非超五类(Cat5e+)、路由器网口是否为百兆口或网卡双工设置；若为 Wi-Fi，请切到 5GHz/6GHz。",
@@ -642,7 +651,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "link_speed",
-                "title": "5. 物理网卡协商速率与无线信号",
+                "title": "物理网卡协商速率与无线信号",
                 "level": "warn",
                 "summary": f"当前使用无线连接（{wlan.get('ssid', 'Wi-Fi')}，信号 {wlan.get('signal', '?')} / RSSI {wlan.get('rssi', '?')} dBm），速率 {primary_link or wlan.get('rx_mbps', '?')} Mbps。",
                 "detail": "Wi-Fi 穿墙、2.4GHz 频段或信道干扰会直接导致真实吞吐腰斩，建议靠近路由器 5GHz 频段或改用千兆/2.5G 有线网线。",
@@ -653,7 +662,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "link_speed",
-                "title": "5. 物理网卡协商速率与无线信号",
+                "title": "物理网卡协商速率与无线信号",
                 "level": "ok",
                 "summary": f"物理链路正常：{', '.join(nic_parts) or '正常'}{wlan_note}。",
                 "detail": "本地物理接入层速率充裕，非网线或信号瓶颈。",
@@ -668,7 +677,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "tcp_stack",
-                "title": "6. Windows TCP 协议栈调优",
+                "title": "Windows TCP 协议栈调优",
                 "level": "warn",
                 "summary": f"TCP 自动调谐={tcp_auto or '未知'}，RSS={( '开启' if rss_ok else '关闭' if rss_ok is False else '未知' )}，可能限制高带宽吞吐。",
                 "detail": "请在「实时监控 & 工具」页复制管理员命令恢复 autotuninglevel=normal 与 rss=enabled。",
@@ -678,7 +687,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "tcp_stack",
-                "title": "6. Windows TCP 协议栈调优",
+                "title": "Windows TCP 协议栈调优",
                 "level": "ok",
                 "summary": f"Auto-Tuning: {tcp_auto or 'Normal'}，拥塞控制: {net_info.get('congestion_provider') or 'default'}，RSS 正常。",
                 "detail": "Windows 系统网络协议栈窗口与多核分发正常。",
@@ -695,7 +704,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "proxy",
-                "title": "7. 代理软件与虚拟 TUN 网卡",
+                "title": "代理软件与虚拟 TUN 网卡",
                 "level": "warn",
                 "summary": f"检测到代理/加速器进程（{names or '无'}）" + (f" 及虚拟网卡（{tun_names}）" if tun_names else "") + "。",
                 "detail": "如果开启了全局代理或 TUN 模式接管 Steam 流量，下载速度会受限于代理节点带宽且可能拉取海外节点。下载大游戏建议直连或确认 Steam CDN 走直连规则。",
@@ -705,7 +714,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "proxy",
-                "title": "7. 代理软件与虚拟 TUN 网卡",
+                "title": "代理软件与虚拟 TUN 网卡",
                 "level": "ok",
                 "summary": "未检测到开启中的系统代理、WinHTTP 代理或冲突 TUN 网卡。",
                 "detail": "Steam 流量处于直连状态。",
@@ -720,7 +729,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "download_cache",
-                "title": "8. Steam 下载缓存与分块错误",
+                "title": "Steam 下载缓存与分块错误",
                 "level": "warn",
                 "summary": f"最近日志出现 {chunk_fails} 次分块下载超时/失败，downloading 缓存目录存在 {pending_dirs} 个未完成任务（约 {dl_cache.get('approx_mb', 0)} MB）。",
                 "detail": "可在「工具箱」清理 Steam HTTP 缓存，或在 Steam 设置 -> 下载 中清除下载缓存并切换更稳定的下载地区。",
@@ -730,7 +739,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "download_cache",
-                "title": "8. Steam 下载缓存与分块错误",
+                "title": "Steam 下载缓存与分块错误",
                 "level": "ok",
                 "summary": f"近期下载日志无异常分块重传（downloading 未完成目录 {pending_dirs} 个）。",
                 "detail": "下载分块校验与本地缓存状态健康。",
@@ -751,7 +760,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "disk_defender",
-                "title": "9. 游戏库磁盘、CPU 与杀毒扫描",
+                "title": "游戏库磁盘、CPU 与杀毒扫描",
                 "level": "warn",
                 "summary": ("游戏库位于机械硬盘 (HDD)，边下边解压写入易达到盘体极限" if has_hdd else "部分游戏库磁盘剩余空间不足 30 GB 或低于 10%，SSD 缓存空间不足易掉速") + "。",
                 "detail": "高速下载建议安装到剩余空间充裕的 NVMe SSD；若开启了 Windows Defender 实时扫描，可在工具页复制命令将 steamapps\\downloading 加入排除项。",
@@ -763,7 +772,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "disk_defender",
-                "title": "9. 游戏库磁盘、CPU 与杀毒扫描",
+                "title": "游戏库磁盘、CPU 与杀毒扫描",
                 "level": "ok",
                 "summary": f"{hw_info.get('cpu_name') or 'CPU'} ({hw_info.get('logical_cpus')} 线程) + {lib_desc or 'SSD'}。",
                 "detail": def_note,
@@ -777,7 +786,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "dns_hosts",
-                "title": "10. 系统 Hosts 与 DNS 解析",
+                "title": "系统 Hosts 与 DNS 解析",
                 "level": "warn",
                 "summary": f"发现 {len(steam_hosts)} 条 Steam 相关 Hosts 记录，可能覆盖默认 CDN 调度导致连到失效或慢速节点。",
                 "detail": "；".join(steam_hosts[:5]),
@@ -787,7 +796,7 @@ def run_full_diagnostics(
         findings.append(
             {
                 "id": "dns_hosts",
-                "title": "10. 系统 Hosts 与 DNS 解析",
+                "title": "系统 Hosts 与 DNS 解析",
                 "level": "ok",
                 "summary": f"Hosts 文件纯净，当前系统 DNS：{', '.join(net_info.get('dns_servers') or []) or '默认'}。",
                 "detail": "可在「节点测速」页对比系统 DNS 与公共 DNS（223.5.5.5 / 119.29.29.29）的解析结果。",

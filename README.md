@@ -1,8 +1,8 @@
 # Steam 极速下载助手 (Steam Turbo)
 
-一款面向 Steam 玩家的轻量化 Windows 桌面诊断与加速工具，专门解决 **各类宽带（百兆 / 千兆 / 多千兆）下 Steam 下载跑不满带宽**、**速度被异常限高**、**节点调度缓慢** 与 **下载后半段掉速** 等问题。
+一款面向 Steam 玩家的轻量化 Windows 桌面诊断与加速工具，采用 **Neutral Studio 浅色 / 深色双主题桌面界面**（自动跟随 Windows 系统主题并支持一键切换），专门解决 **各类宽带（百兆 / 千兆 / 多千兆）下 Steam 下载跑不满带宽**、**速度被异常限高**、**节点调度缓慢** 与 **下载后半段掉速** 等问题。
 
-> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、本地服务、现代深色前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
+> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、本地服务、双主题现代桌面前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
 
 ---
 
@@ -92,7 +92,7 @@ steam-turbo/
 ├── app/
 │   ├── server.py           # 本地回环 REST API（含会话 Token 鉴权与异步任务队列）
 │   └── desktop.py          # pywebview (Edge WebView2) 独立桌面窗口与浏览器回退
-├── web/                    # 现代深色仪表盘前端（原生 HTML/CSS/JS）
+├── web/                    # Neutral Studio 浅色/深色双主题桌面前端（原生 HTML/CSS/JS + 单色矢量 SVG）
 ├── assets/                 # 软件图标（icon.png / icon.ico）
 ├── tests/                  # pytest 单元测试与本地 API 集成测试
 ├── run.py                  # 主程序入口（支持 --browser / --check-scan）

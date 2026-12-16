@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import threading
 import webbrowser
 
@@ -18,6 +19,23 @@ def _set_windows_app_id() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except Exception:
         pass
+
+
+def _is_windows_light_theme() -> bool:
+    """Detect Windows AppsUseLightTheme preference to avoid WebView2 startup flash."""
+    if os.name != "nt":
+        return True
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as key:
+            val, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            return bool(val)
+    except OSError:
+        return True
 
 
 def _resolve_icon_path() -> str | None:
@@ -41,13 +59,14 @@ def launch(*, browser_only: bool = False, port: int = 0) -> int:
         try:
             import webview
 
+            bg_color = "#f7f7f8" if _is_windows_light_theme() else "#0d0d0f"
             webview.create_window(
                 APP_TITLE,
                 url=url,
                 width=1280,
                 height=840,
-                min_size=(1024, 680),
-                background_color="#0b121b",
+                min_size=(960, 640),
+                background_color=bg_color,
             )
             webview.start(
                 gui="edgechromium",

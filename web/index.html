@@ -4,6 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Steam 极速下载助手 · Steam Turbo</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("app-theme") || "system";
+      var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var resolved = saved === "system" ? (sysDark ? "dark" : "light") : saved;
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.dataset.themePref = saved;
+    })();
+  </script>
   <link rel="icon" type="image/png" href="/assets/icon.png" />
   <link rel="stylesheet" href="/web/styles.css" />
   <script>
@@ -12,291 +21,409 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand">
+    <!-- Left Navigation Rail -->
+    <aside class="nav-rail">
+      <div class="rail-brand">
         <img src="/assets/icon.png" alt="Steam Turbo" class="brand-icon" />
-        <div>
-          <div class="brand-title">Steam 极速下载助手 <span class="badge-tag">Steam Turbo</span></div>
-          <div class="brand-sub" id="steamPathDisplay">正在检测 Steam 安装目录...</div>
+        <div class="brand-text">
+          <div class="brand-name">Steam Turbo</div>
+          <div class="brand-sub">下载诊断与加速</div>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <button class="btn btn-ghost btn-sm" id="btnChangePath" title="修改 Steam 安装路径">更改目录</button>
-        <div class="status-pill" id="steamStatusPill">
-          <span class="dot"></span>
-          <span id="steamStatusText">检测中</span>
-        </div>
-        <button class="btn btn-primary" id="btnQuickScan">⚡ 一键全面体检</button>
-      </div>
-    </header>
+      <nav class="nav-list" aria-label="主导航">
+        <button class="nav-item active" data-tab="scan" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span class="nav-label">诊断体检</span>
+        </button>
+        <button class="nav-item" data-tab="optimize" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span class="nav-label">下载优化</span>
+        </button>
+        <button class="nav-item" data-tab="cdn" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span class="nav-label">节点与 DNS</span>
+        </button>
+        <button class="nav-item" data-tab="monitor" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+          <span class="nav-label">实时监控</span>
+        </button>
+      </nav>
 
-    <div class="main-layout">
-      <!-- Left Nav Rail -->
-      <aside class="sidebar">
-        <nav class="nav-list">
-          <button class="nav-item active" data-tab="scan">
-            <span class="nav-ico">🩺</span>
-            <span>一键体检</span>
-          </button>
-          <button class="nav-item" data-tab="optimize">
-            <span class="nav-ico">🚀</span>
-            <span>极速优化</span>
-          </button>
-          <button class="nav-item" data-tab="cdn">
-            <span class="nav-ico">🌐</span>
-            <span>节点测速</span>
-          </button>
-          <button class="nav-item" data-tab="monitor">
-            <span class="nav-ico">📡</span>
-            <span>实时监控 & 工具</span>
-          </button>
-        </nav>
-
-        <div class="sidebar-card">
-          <div class="sidebar-card-title">当前生效配置</div>
+      <div class="rail-footer">
+        <div class="rail-summary">
+          <div class="rail-summary-title">当前生效状态</div>
           <div class="kv-row"><span>下载地区</span><strong id="sideRegion">--</strong></div>
           <div class="kv-row"><span>强制 IPv4</span><strong id="sideIpv4">--</strong></div>
-          <div class="kv-row"><span>关闭 HTTP/2</span><strong id="sideHttp2">--</strong></div>
-          <div class="kv-row"><span>单源 Socket</span><strong id="sideSockets">--</strong></div>
+          <div class="kv-row"><span>HTTP/2</span><strong id="sideHttp2">--</strong></div>
+          <div class="kv-row"><span>单源 Socket</span><strong class="tabular" id="sideSockets">--</strong></div>
         </div>
-      </aside>
 
-      <!-- Main Content -->
-      <main class="content">
-        <!-- Global Task Banner -->
-        <div class="task-banner hidden" id="taskBanner">
+        <div class="theme-segmented" role="group" aria-label="界面主题">
+          <button type="button" class="seg-btn" data-theme-pref="light" title="浅色主题" aria-pressed="false">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span class="seg-label">浅色</span>
+          </button>
+          <button type="button" class="seg-btn" data-theme-pref="dark" title="深色主题" aria-pressed="false">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span class="seg-label">深色</span>
+          </button>
+          <button type="button" class="seg-btn" data-theme-pref="system" title="跟随系统主题" aria-pressed="false">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+            <span class="seg-label">系统</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="compact-header">
+        <div class="header-left">
+          <h1 class="view-title" id="viewTitle">诊断体检</h1>
+          <div class="path-group" id="pathReadView">
+            <span class="path-chip" id="steamPathDisplay">正在检测 Steam 目录...</span>
+            <button class="btn btn-ghost btn-xs" id="btnEditPath" type="button">更改目录</button>
+          </div>
+          <form class="path-editor hidden" id="pathEditForm">
+            <input type="text" class="input input-sm" id="inputSteamPath" placeholder="输入 Steam 安装目录（如 C:\Program Files (x86)\Steam）" />
+            <button class="btn btn-primary btn-xs" type="submit">保存</button>
+            <button class="btn btn-ghost btn-xs" id="btnCancelPath" type="button">取消</button>
+          </form>
+        </div>
+
+        <div class="header-right">
+          <div class="status-pill stopped" id="steamStatusPill">
+            <span class="status-dot"></span>
+            <span id="steamStatusText">检测中</span>
+          </div>
+          <button class="btn btn-icon" id="btnQuickTheme" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题"></button>
+        </div>
+      </header>
+
+      <main class="content-scroll">
+        <!-- Global Task Progress Strip -->
+        <div class="task-banner hidden" id="taskBanner" role="status" aria-live="polite">
           <div class="task-banner-top">
-            <span class="spinner"></span>
+            <span class="spinner" aria-hidden="true"></span>
             <span id="taskMessage">正在执行任务...</span>
-            <span class="task-progress-text" id="taskProgressText"></span>
+            <span class="task-progress-text tabular" id="taskProgressText"></span>
           </div>
           <div class="progress-track"><div class="progress-fill" id="taskProgressBar"></div></div>
         </div>
 
-        <!-- Tab 1: Diagnostics -->
+        <!-- View 1: Diagnostics -->
         <section class="tab-panel active" id="tab-scan">
-          <div class="hero-grid">
-            <div class="card score-card">
-              <div class="score-ring" id="scoreRing">
-                <div class="score-num" id="scoreNum">--</div>
-                <div class="score-label">健康评分</div>
-              </div>
-              <div class="score-meta">
-                <h2 id="scanHeadline">点击右上角「一键全面体检」开始诊断</h2>
-                <p id="scanSubline">自动排查海外锁区、客户端限速、IPv6/NAT66 转发瓶颈、并发连接与 HTTP/2、百兆网线协商、TCP 协议栈、代理冲突、缓存错误、磁盘与杀毒、Hosts 劫持。</p>
-                <div class="hero-btns">
-                  <button class="btn btn-primary" id="btnRunScan">开始全面体检</button>
-                  <button class="btn btn-accent" id="btnJumpOptimize">按体检建议去优化 →</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="card benchmark-card">
-              <div class="card-header">
+          <div class="scan-top-grid">
+            <section class="panel summary-panel">
+              <div class="summary-head">
                 <div>
-                  <h3>IPv4 vs IPv6 并发测速对比</h3>
-                  <p class="muted">纯内存拉取双栈高速镜像（不写磁盘），验证 IPv4 与 IPv6 实际吞吐差异</p>
+                  <h2 class="panel-title" id="scanHeadline">运行全维度体检以定位下载瓶颈</h2>
+                  <p class="panel-desc" id="scanSubline">检测下载地区调度、客户端限速、IPv6/NAT66 转发、并发与 HTTP/2、物理协商速率、TCP 协议栈、代理/TUN 冲突、缓存错误、磁盘杀毒与 Hosts 解析。</p>
                 </div>
-                <button class="btn btn-secondary btn-sm" id="btnRunBenchmark">开始对比测速</button>
+                <div class="score-badge" id="scoreBadge">
+                  <span class="score-val tabular" id="scoreNum">--</span>
+                  <span class="score-unit">/ 100</span>
+                </div>
+              </div>
+
+              <div class="health-meter-track" aria-hidden="true">
+                <div class="health-meter-fill" id="healthMeterFill" style="width: 0%"></div>
+              </div>
+
+              <div class="summary-footer">
+                <div class="summary-counts" id="summaryCounts">
+                  <span class="muted">等待体检结果</span>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btnRunScan" type="button">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <span>开始全面体检</span>
+                  </button>
+                  <button class="btn" id="btnJumpOptimize" type="button">按建议预填优化</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel bench-panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">IPv4 vs IPv6 并发测速对比</h2>
+                  <p class="panel-desc">纯内存拉取双栈高速镜像（不写盘），实证链路是否存在 IPv6/NAT66 瓶颈</p>
+                </div>
+                <button class="btn btn-sm" id="btnRunBenchmark" type="button">运行对比测速</button>
               </div>
               <div class="bench-bars">
                 <div class="bench-row">
-                  <div class="bench-label"><span>IPv4 并发吞吐</span><strong id="benchV4Val">--</strong></div>
-                  <div class="bar-track"><div class="bar-fill bar-cyan" id="benchV4Bar" style="width: 0%"></div></div>
+                  <div class="bench-label"><span>IPv4 并发吞吐</span><strong class="tabular" id="benchV4Val">--</strong></div>
+                  <div class="bar-track"><div class="bar-fill bar-accent" id="benchV4Bar" style="width: 0%"></div></div>
                 </div>
                 <div class="bench-row">
-                  <div class="bench-label"><span>IPv6 并发吞吐</span><strong id="benchV6Val">--</strong></div>
-                  <div class="bar-track"><div class="bar-fill bar-purple" id="benchV6Bar" style="width: 0%"></div></div>
+                  <div class="bench-label"><span>IPv6 并发吞吐</span><strong class="tabular" id="benchV6Val">--</strong></div>
+                  <div class="bar-track"><div class="bar-fill bar-secondary" id="benchV6Bar" style="width: 0%"></div></div>
                 </div>
               </div>
-              <div class="bench-verdict muted" id="benchVerdict">点击右上角按钮运行 4 秒 6 线程实测对比，适用于百兆至多千兆宽带。</div>
-            </div>
+              <p class="bench-verdict muted" id="benchVerdict">点击「运行对比测速」执行 4 秒 6 线程对比测试。</p>
+            </section>
           </div>
 
-          <h3 class="section-title">10 项全维度瓶颈诊断明细</h3>
-          <div class="findings-grid" id="findingsGrid">
-            <div class="empty-state">尚未运行体检，点击「开始全面体检」获取本机详细分析报告。</div>
-          </div>
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">诊断明细</h2>
+                <p class="panel-desc">覆盖 Steam 配置、网络协议栈与本地硬件的 10 项只读检查</p>
+              </div>
+            </div>
+            <div class="audit-list" id="findingsGrid">
+              <div class="empty-state">尚未运行体检。点击「开始全面体检」生成本机详细诊断报告。</div>
+            </div>
+          </section>
         </section>
 
-        <!-- Tab 2: Optimize & Backup -->
+        <!-- View 2: Optimize -->
         <section class="tab-panel" id="tab-optimize">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h3>选择优化方案预设</h3>
-                <p class="muted">适配百兆、千兆及多千兆等不同带宽与路由器环境，支持下方微调后一键安全写入并重启 Steam</p>
-              </div>
-              <label class="checkbox-inline">
-                <input type="checkbox" id="chkAutoRestart" checked />
-                <span>应用后自动重启 Steam</span>
-              </label>
+          <div class="section-head-plain">
+            <div>
+              <h2 class="section-heading">选择优化预设</h2>
+              <p class="panel-desc">适配百兆、千兆及多千兆等不同带宽与路由器环境，支持下方参数微调</p>
             </div>
-            <div class="presets-grid presets-grid-2x2" id="presetsGrid"></div>
           </div>
+          <div class="presets-grid" id="presetsGrid"></div>
 
           <div class="opt-split">
-            <div class="card">
-              <h3>下载地区、限速清理与并发微调</h3>
-              <div class="form-group">
-                <label for="selRegion">Steam 下载地区（CellIDServerOverride）</label>
-                <select id="selRegion" class="input-control"></select>
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">地区与并发参数配置</h2>
+                  <p class="panel-desc">写入 <code>config.vdf</code> 下载地区与 <code>steam_dev.cfg</code> 客户端变量</p>
+                </div>
               </div>
-              <div class="form-group checkbox-row">
-                <label class="switch-label">
-                  <input type="checkbox" id="chkClearThrottle" checked />
-                  <span>同时清除 Steam 客户端隐藏/手动下载限速（<code>DownloadThrottleKbps</code>）</span>
-                </label>
-              </div>
-              <div class="form-group checkbox-row">
-                <label class="switch-label">
-                  <input type="checkbox" id="chkUseDevCfg" checked />
-                  <span>启用 <code>steam_dev.cfg</code> 并发与双栈调优</span>
-                </label>
-              </div>
-              <div id="convarsContainer" class="convars-list"></div>
-            </div>
 
-            <div class="card preview-col">
-              <h3>将写入的 <code>steam_dev.cfg</code> 预览</h3>
-              <pre class="code-box" id="devCfgPreview"></pre>
-              <div class="apply-actions">
-                <button class="btn btn-primary btn-lg" id="btnApplyOpt">💾 安全备份、写入并应用优化</button>
+              <div class="form-row">
+                <label class="form-label" for="selRegion">Steam 下载地区（CellIDServerOverride）</label>
+                <select id="selRegion" class="select"></select>
               </div>
-              <p class="muted small-note">提示：写入前会自动在 <code>backups/</code> 创建当前配置快照，并先优雅关闭 Steam 防止配置被客户端内存覆写。</p>
 
-              <hr class="divider" />
-              <div class="card-header">
-                <h3>历史备份与一键回滚</h3>
-                <button class="btn btn-ghost btn-sm" id="btnOpenBackups">打开备份目录</button>
+              <div class="setting-list">
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-title">清除 Steam 客户端下载限速 <code>DownloadThrottleKbps</code></div>
+                    <div class="setting-desc">写入时顺带归零隐藏限速，避免被意外限速卡死。</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkClearThrottle" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-title">启用 <code>steam_dev.cfg</code> 并发与双栈调优</div>
+                    <div class="setting-desc">关闭后将在应用时移除 <code>steam_dev.cfg</code>，仅保留下载地区修改。</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkUseDevCfg" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
               </div>
-              <div class="backup-list" id="backupList"></div>
+
+              <div id="convarsContainer" class="setting-list setting-list-bordered"></div>
+            </section>
+
+            <div class="opt-side-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title"><code>steam_dev.cfg</code> 写入预览</h2>
+                    <p class="panel-desc">写入前自动备份并先优雅退出 Steam，防止被内存覆写</p>
+                  </div>
+                </div>
+                <pre class="code-box" id="devCfgPreview"></pre>
+                <div class="setting-row setting-row-compact">
+                  <span class="setting-title">应用后自动重启 Steam</span>
+                  <label class="switch">
+                    <input type="checkbox" id="chkAutoRestart" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <button class="btn btn-primary btn-full" id="btnApplyOpt" type="button">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span>安全备份、写入并应用优化</span>
+                </button>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">历史备份与无损回滚</h2>
+                    <p class="panel-desc">随时一键还原至任意历史配置快照</p>
+                  </div>
+                  <button class="btn btn-sm" id="btnOpenBackups" type="button">打开目录</button>
+                </div>
+                <div class="backup-list" id="backupList"></div>
+              </section>
             </div>
           </div>
         </section>
 
-        <!-- Tab 3: CDN Probe & DNS Compare -->
+        <!-- View 3: CDN & DNS -->
         <section class="tab-panel" id="tab-cdn">
-          <div class="card">
-            <div class="card-header">
+          <section class="panel">
+            <div class="panel-head">
               <div>
-                <h3>国内 CDN 与周边 SteamCache 实时延迟 / TLS 握手探测</h3>
-                <p class="muted">同时检测 IPv4 与 IPv6 的 TCP 建连与 TLS 握手耗时（识别“ICMP Ping 低但 TLS 拥塞”的拥塞节点）</p>
+                <h2 class="panel-title">国内 CDN 与周边 SteamCache 延迟 / TLS 探测</h2>
+                <p class="panel-desc">同时检测 IPv4 与 IPv6 的 TCP 建连与 TLS 握手耗时，识破“Ping 低但 TLS 拥塞”的节点</p>
               </div>
-              <button class="btn btn-primary" id="btnRunCdnProbe">开始全节点探测</button>
+              <button class="btn btn-primary btn-sm" id="btnRunCdnProbe" type="button">开始全节点探测</button>
             </div>
             <div class="table-wrap">
-              <table class="data-table">
+              <table class="data-table cdn-table">
+                <colgroup>
+                  <col style="width: 23%;" />
+                  <col style="width: 17%;" />
+                  <col style="width: 22%;" />
+                  <col style="width: 22%;" />
+                  <col style="width: 16%;" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>节点域名</th>
                     <th>说明</th>
                     <th>IPv4 地址 / 延迟</th>
                     <th>IPv6 地址 / 延迟</th>
-                    <th>结论</th>
+                    <th>状态结论</th>
                   </tr>
                 </thead>
                 <tbody id="cdnTableBody">
-                  <tr><td colspan="5" class="empty-cell">点击「开始全节点探测」或运行一次「一键体检」即可查看实时结果。</td></tr>
+                  <tr><td colspan="5" class="empty-cell">点击「开始全节点探测」或运行一次「诊断体检」即可查看实时结果。</td></tr>
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
 
-          <div class="card">
-            <div class="card-header">
+          <section class="panel">
+            <div class="panel-head">
               <div>
-                <h3>DNS 智能解析对比（排查跨省/跨网调度异常）</h3>
-                <p class="muted">对比当前系统 DNS 与国内主流公共 DNS 对 Steam CDN 域名的实际解析结果</p>
+                <h2 class="panel-title">DNS 智能解析对比</h2>
+                <p class="panel-desc">对比系统默认 DNS 与公共 DNS 对 Steam CDN 域名的解析差异，排查跨网调度异常</p>
               </div>
-              <button class="btn btn-secondary btn-sm" id="btnDnsCompare">对比 DNS 解析</button>
+              <button class="btn btn-sm" id="btnDnsCompare" type="button">对比 DNS 解析</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
+                <colgroup>
+                  <col style="width: 30%;" />
+                  <col style="width: 22%;" />
+                  <col style="width: 48%;" />
+                </colgroup>
                 <thead>
-                  <tr><th>DNS 解析器</th><th>服务器 IP</th><th>解析返回 IP 列表</th></tr>
+                  <tr><th>DNS 解析器</th><th>服务器 IP</th><th>返回 IP 列表</th></tr>
                 </thead>
                 <tbody id="dnsTableBody">
-                  <tr><td colspan="3" class="empty-cell">点击「对比 DNS 解析」查看本地与公共 DNS 调度差异。</td></tr>
+                  <tr><td colspan="3" class="empty-cell">点击「对比 DNS 解析」查看当前系统与主流公共 DNS 解析对比。</td></tr>
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         </section>
 
-        <!-- Tab 4: Monitor & Tools -->
+        <!-- View 4: Live Monitor & Tools -->
         <section class="tab-panel" id="tab-monitor">
-          <div class="monitor-top-grid">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3>Steam 实时连接与下载监控</h3>
-                  <p class="muted">每 3 秒自动刷新 Steam 活跃 TCP 连接与 <code>content_log.txt</code> 最新速率</p>
-                </div>
-                <button class="btn btn-secondary btn-sm" id="btnRefreshMonitor">立即刷新</button>
-              </div>
-              <div class="stats-strip">
-                <div class="stat-box"><span>当前日志速率</span><strong id="monRate">--</strong></div>
-                <div class="stat-box"><span>近期峰值速率</span><strong id="monPeak">--</strong></div>
-                <div class="stat-box"><span>最近 CellID</span><strong id="monCell">--</strong></div>
-                <div class="stat-box"><span>下载协议栈</span><strong id="monProto">--</strong></div>
-              </div>
-              <div class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr><th>远端 IP</th><th>端口</th><th>协议</th><th>并发连接数</th></tr>
-                  </thead>
-                  <tbody id="monSocketsBody">
-                    <tr><td colspan="4" class="empty-cell">暂无活跃的外部 Steam 连接。</td></tr>
-                  </tbody>
-                </table>
-              </div>
+          <section class="panel kpi-strip-panel">
+            <div class="kpi-strip">
+              <div class="kpi-cell"><span>当前日志速率</span><strong class="tabular" id="monRate">--</strong></div>
+              <div class="kpi-cell"><span>近期峰值速率</span><strong class="tabular" id="monPeak">--</strong></div>
+              <div class="kpi-cell"><span>最近 CellID</span><strong class="tabular" id="monCell">--</strong></div>
+              <div class="kpi-cell"><span>下载协议栈</span><strong id="monProto">--</strong></div>
             </div>
+          </section>
 
-            <div class="card">
-              <h3>实用工具箱</h3>
-              <div class="tools-grid">
-                <button class="btn btn-secondary" data-tool="flush_dns">🧹 刷新系统 DNS 缓存</button>
-                <button class="btn btn-secondary" data-tool="clear_http_cache">🗑️ 清理 Steam HTTP 缓存</button>
-                <button class="btn btn-secondary" data-tool="launch_steam">▶️ 启动 Steam</button>
-                <button class="btn btn-secondary" data-tool="shutdown_steam">⏹️ 安全关闭 Steam</button>
-                <button class="btn btn-secondary" data-tool="open_steam_settings">⚙️ 打开 Steam 下载设置</button>
-                <button class="btn btn-secondary" data-tool="open_steam_console">💻 打开 Steam 控制台</button>
-                <button class="btn btn-secondary" data-tool="open_logs_dir">📂 打开 Steam 日志目录</button>
-                <button class="btn btn-secondary" data-tool="open_steam_dir">📁 打开 Steam 根目录</button>
-              </div>
-
-              <div class="guide-box">
-                <h4>💡 常见硬件与系统级进阶优化指引</h4>
-                <ul class="guide-list">
-                  <li><strong>带宽单位换算</strong>：宽带兆数 ÷ 8 ≈ 理论峰值 MB/s（如 100M≈12.5 MB/s，300M≈37.5 MB/s，1000M≈125 MB/s）。</li>
-                  <li><strong>网线与无线排查</strong>：有线网口若显示仅 <code>100 Mbps</code>，请更换超五类及以上网线或检查路由器千兆口；无线请优先连接 5GHz/6GHz。</li>
-                  <li><strong>路由器 NAT66 治本</strong>：若 IPv6 测速明显慢于 IPv4，可登录二级路由器将 IPv6 从 NAT66 改为 <strong>穿透/中继（Passthrough/Relay）</strong>。</li>
-                </ul>
-                <div class="admin-cmds-wrap">
-                  <div class="admin-cmd-head">
-                    <span>Windows 管理员修复命令（按本机游戏库生成）</span>
-                    <button class="btn btn-ghost btn-sm" id="btnCopyAdminCmds">复制全部命令</button>
+          <div class="monitor-grid">
+            <div class="monitor-main-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Steam 活跃外部 TCP 连接</h2>
+                    <p class="panel-desc">位于监控页时每 3 秒自动刷新连接分布与协议类型</p>
                   </div>
-                  <pre class="code-box code-box-sm" id="adminCmdsBox"></pre>
+                  <button class="btn btn-sm" id="btnRefreshMonitor" type="button">立即刷新</button>
                 </div>
-              </div>
-            </div>
-          </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <colgroup>
+                      <col style="width: 42%;" />
+                      <col style="width: 18%;" />
+                      <col style="width: 20%;" />
+                      <col style="width: 20%;" />
+                    </colgroup>
+                    <thead>
+                      <tr><th>远端 IP</th><th>端口</th><th>协议</th><th>并发数</th></tr>
+                    </thead>
+                    <tbody id="monSocketsBody">
+                      <tr><td colspan="4" class="empty-cell">暂无活跃外部 Steam 连接（下载游戏时会自动显示）。</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
-          <div class="card">
-            <h3>最近 <code>content_log.txt</code> 各节点实测吞吐记录</h3>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr><th>类型</th><th>服务器主机</th><th>耗时</th><th>传输字节</th><th>平均速率</th></tr>
-                </thead>
-                <tbody id="monStatsBody">
-                  <tr><td colspan="5" class="empty-cell">暂无最近完成的节点统计记录。</td></tr>
-                </tbody>
-              </table>
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">最近 <code>content_log.txt</code> 节点吞吐统计</h2>
+                    <p class="panel-desc">Steam 客户端记录的各 CDN / 缓存节点传输详情</p>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr><th>类型</th><th>服务器主机</th><th>耗时</th><th>传输大小</th><th>平均速率</th></tr>
+                    </thead>
+                    <tbody id="monStatsBody">
+                      <tr><td colspan="5" class="empty-cell">暂无最近完成的节点统计记录。</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <div class="monitor-side-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">维护工具箱</h2>
+                    <p class="panel-desc">常用网络与 Steam 客户端快捷操作</p>
+                  </div>
+                </div>
+                <div class="tools-grid">
+                  <button class="btn" data-tool="flush_dns" type="button">刷新系统 DNS</button>
+                  <button class="btn" data-tool="clear_http_cache" type="button">清理 HTTP 缓存</button>
+                  <button class="btn" data-tool="launch_steam" type="button">启动 Steam</button>
+                  <button class="btn" data-tool="shutdown_steam" type="button">安全关闭 Steam</button>
+                  <button class="btn" data-tool="open_steam_settings" type="button">Steam 下载设置</button>
+                  <button class="btn" data-tool="open_steam_console" type="button">Steam 控制台</button>
+                  <button class="btn" data-tool="open_logs_dir" type="button">打开日志目录</button>
+                  <button class="btn" data-tool="open_steam_dir" type="button">打开 Steam 目录</button>
+                </div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">硬件与系统级进阶排查</h2>
+                    <p class="panel-desc">针对物理接入层与系统权限策略的补充指引</p>
+                  </div>
+                </div>
+                <ul class="guide-list">
+                  <li><strong>速率单位换算</strong>：宽带兆数 ÷ 8 ≈ 理论峰值 MB/s（如 100M≈12.5 MB/s，300M≈37.5 MB/s，1000M≈125 MB/s）。</li>
+                  <li><strong>有线与无线排查</strong>：有线网口若显示 <code>100 Mbps</code>，请更换超五类及以上网线；无线请优先 5GHz/6GHz。</li>
+                  <li><strong>路由器 IPv6 治本</strong>：若 IPv6 明显慢于 IPv4，可将二级路由 IPv6 从 NAT66 改为<strong>穿透/中继（Passthrough/Relay）</strong>。</li>
+                </ul>
+                <div class="admin-cmds-head">
+                  <span>Windows 管理员修复命令</span>
+                  <button class="btn btn-xs" id="btnCopyAdminCmds" type="button">复制命令</button>
+                </div>
+                <pre class="code-box code-box-sm" id="adminCmdsBox"></pre>
+              </section>
             </div>
           </div>
         </section>
@@ -304,8 +431,7 @@
     </div>
   </div>
 
-  <!-- Toast Container -->
-  <div class="toast-container" id="toastContainer"></div>
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="/web/app.js"></script>
 </body>
