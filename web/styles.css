@@ -394,6 +394,9 @@ code {
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
+.presets-grid-2x2 {
+  grid-template-columns: repeat(2, 1fr);
+}
 
 .preset-card {
   background: rgba(255,255,255,0.03);
@@ -530,6 +533,11 @@ code {
 }
 .guide-box h4 { margin: 0 0 6px 0; color: #34d399; }
 .guide-box p { margin: 0; color: var(--text); }
+.guide-list { margin: 0 0 10px 0; padding-left: 18px; color: var(--text); }
+.guide-list li { margin-bottom: 4px; }
+.admin-cmds-wrap { margin-top: 8px; }
+.admin-cmd-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; color: var(--cyan); }
+.code-box-sm { min-height: 76px; margin: 0; font-size: 11.5px; }
 
 /* Toast */
 .toast-container {

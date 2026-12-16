@@ -1,4 +1,4 @@
-"""Optimization presets, backup/restore management, and toolbox actions."""
+"""Universal optimization presets, backup/restore management, and toolbox actions."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from core import paths, steam_env
+from core import diagnostics, paths, steam_env
 
 CREATE_NO_WINDOW = 0x08000000
 
 PRESETS: dict[str, dict[str, Any]] = {
-    "gigabit_cn": {
-        "id": "gigabit_cn",
-        "name": "国内千兆 / 多千兆满速（推荐）",
-        "desc": "切换纯国内广州节点（CellID 202）避开海外慢速节点，强制走 IPv4 绕过 NAT66 500M 墙，关闭 HTTP/2 并放宽单主机 Socket 并发至 24。",
-        "cell_id": 202,
+    "high_speed": {
+        "id": "high_speed",
+        "name": "高速宽带满速（推荐，500M~2500M+）",
+        "desc": "强制仅走 IPv4 绕过路由器 NAT66/IPv6 异常、关闭 Windows HTTP/2、放宽单主机 Socket 至 24 并加速并发连接爬坡，同时清除隐藏限速。",
+        "cell_id": 0,
         "use_dev_cfg": True,
         "disable_dual_stack": True,
         "disable_http2": True,
@@ -29,38 +29,79 @@ PRESETS: dict[str, dict[str, Any]] = {
         "max_servers_to_request": 20,
         "rate_improvement": 1.0,
         "epoch_sec": 3,
+        "clear_throttle": True,
     },
-    "safe_cn": {
-        "id": "safe_cn",
-        "name": "国内稳健兼容模式",
-        "desc": "切回国内节点 + 强制 IPv4 + 关闭 HTTP/2，采用温和的 8 并发连接，适合性能较弱的老旧路由器。",
-        "cell_id": 202,
+    "balanced": {
+        "id": "balanced",
+        "name": "标准宽带稳健（100M~500M / 常规路由）",
+        "desc": "关闭 Windows HTTP/2 并适度放宽并发连接（单主机 12 Socket），默认保留双栈支持，兼容老旧光猫与普通家用路由器。",
+        "cell_id": 0,
         "use_dev_cfg": True,
-        "disable_dual_stack": True,
+        "disable_dual_stack": False,
         "disable_http2": True,
-        "max_sockets_per_host": 8,
+        "max_sockets_per_host": 12,
         "default_initial_sources": 6,
         "max_initial_sources": 10,
         "max_servers_to_request": 20,
         "rate_improvement": 1.1,
-        "epoch_sec": 6,
+        "epoch_sec": 5,
+        "clear_throttle": True,
+    },
+    "fix_routing_only": {
+        "id": "fix_routing_only",
+        "name": "仅修复地区与双栈（最小改动）",
+        "desc": "不调整并发连接数，仅将下载地区恢复自动或指定节点，并强制走 IPv4（@bDisableDualStackDownloads 1）与清除限速。",
+        "cell_id": 0,
+        "use_dev_cfg": True,
+        "disable_dual_stack": True,
+        "disable_http2": False,
+        "max_sockets_per_host": 0,
+        "default_initial_sources": 0,
+        "max_initial_sources": 0,
+        "max_servers_to_request": 0,
+        "rate_improvement": 0.0,
+        "epoch_sec": 0,
+        "clear_throttle": True,
     },
     "auto_clean": {
         "id": "auto_clean",
-        "name": "还原 Steam 默认直连",
-        "desc": "移除 CellID 地区覆盖与 steam_dev.cfg 自定义并发参数，恢复 Steam 原厂自动调度行为。",
+        "name": "还原 Steam 原厂默认",
+        "desc": "移除 CellID 地区覆盖与 steam_dev.cfg 自定义并发参数，完全恢复 Steam 原厂自动调度行为。",
         "cell_id": 0,
         "use_dev_cfg": False,
         "disable_dual_stack": False,
         "disable_http2": False,
-        "max_sockets_per_host": 8,
-        "default_initial_sources": 3,
-        "max_initial_sources": 8,
-        "max_servers_to_request": 12,
-        "rate_improvement": 1.2,
-        "epoch_sec": 12,
+        "max_sockets_per_host": 0,
+        "default_initial_sources": 0,
+        "max_initial_sources": 0,
+        "max_servers_to_request": 0,
+        "rate_improvement": 0.0,
+        "epoch_sec": 0,
+        "clear_throttle": False,
     },
 }
+
+
+def build_admin_commands(steam_root: Path | None) -> dict[str, str]:
+    """Generate copyable Windows Administrator PowerShell commands tailored to this PC's Steam libraries."""
+    libs = steam_env.parse_library_folders(steam_root) if steam_root else []
+    ex_paths: list[str] = []
+    for lib in libs:
+        lp = Path(lib["path"])
+        ex_paths.append(str(lp / "steamapps" / "downloading"))
+        ex_paths.append(str(lp / "steamapps" / "common"))
+    if not ex_paths:
+        ex_paths = [r"C:\Program Files (x86)\Steam\steamapps\downloading"]
+
+    defender_cmds = "\n".join(f'Add-MpPreference -ExclusionPath "{p}"' for p in ex_paths)
+    tcp_cmds = (
+        "netsh int tcp set global autotuninglevel=normal\n"
+        "netsh int tcp set global rss=enabled"
+    )
+    return {
+        "defender": defender_cmds,
+        "tcp": tcp_cmds,
+    }
 
 
 def create_backup(steam_root: Path, label: str = "manual") -> dict[str, Any]:
@@ -70,7 +111,6 @@ def create_backup(steam_root: Path, label: str = "manual") -> dict[str, Any]:
     safe_label = "".join(c for c in label if c.isalnum() or c in ("-", "_")) or "snap"
     backup_id = f"{ts}_{safe_label}"
     target_dir = paths.backups_dir() / backup_id
-    # Avoid collision within same second
     suffix = 1
     while target_dir.exists():
         backup_id = f"{ts}_{safe_label}_{suffix}"
@@ -179,7 +219,7 @@ def apply_optimization(
     auto_restart: bool = True,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Safely back up, stop Steam if running, apply CellID + steam_dev.cfg, and optionally relaunch."""
+    """Safely back up, stop Steam if running, apply CellID + throttle clear + steam_dev.cfg, and optionally relaunch."""
     config_vdf = steam_root / "config" / "config.vdf"
     if not config_vdf.is_file():
         raise FileNotFoundError(f"未找到 Steam 配置文件：{config_vdf}")
@@ -196,12 +236,17 @@ def apply_optimization(
             raise RuntimeError("未能自动退出 Steam，请手动彻底退出 Steam 后再点击应用。")
 
     if progress_cb:
-        progress_cb(3, 5, "正在写入 config.vdf 下载地区配置...")
-    cell_id = options.get("cell_id")
-    steam_env.update_config_vdf_cell_id(config_vdf, int(cell_id) if cell_id is not None else None)
+        progress_cb(3, 5, "正在写入 config.vdf 下载地区与限速设置...")
+    if not options.get("keep_current_region"):
+        cell_id = options.get("cell_id")
+        steam_env.update_config_vdf_cell_id(config_vdf, int(cell_id) if cell_id is not None else None)
+
+    throttle_cleared = False
+    if options.get("clear_throttle"):
+        throttle_cleared = steam_env.clear_download_throttle(config_vdf)
 
     if progress_cb:
-        progress_cb(4, 5, "正在写入 steam_dev.cfg 并发与双栈参数...")
+        progress_cb(4, 5, "正在写入 steam_dev.cfg 优化参数...")
     dev_cfg_path = steam_root / "steam_dev.cfg"
     use_dev_cfg = bool(options.get("use_dev_cfg", True))
     rendered = steam_env.render_steam_dev_cfg(options) if use_dev_cfg else ""
@@ -226,7 +271,8 @@ def apply_optimization(
         "was_running": was_running,
         "restarted": restarted,
         "launch_msg": launch_msg,
-        "cell_id": cell_id,
+        "cell_id": options.get("cell_id"),
+        "throttle_cleared": throttle_cleared,
         "steam_dev_cfg_written": bool(rendered),
     }
 
@@ -244,6 +290,29 @@ def run_tool_action(action: str, steam_root: Path | None) -> dict[str, Any]:
             creationflags=CREATE_NO_WINDOW,
         )
         return {"ok": proc.returncode == 0, "message": proc.stdout.strip() or "已刷新 DNS 缓存"}
+
+    if action == "clear_http_cache":
+        if not steam_root:
+            return {"ok": False, "message": "未检测到 Steam 目录"}
+        if steam_env.is_steam_running():
+            return {"ok": False, "message": "请先点击「安全关闭 Steam」后再清理 HTTP 缓存"}
+        cache_dir = steam_root / "appcache" / "httpcache"
+        if not cache_dir.is_dir():
+            return {"ok": True, "message": "HTTP 缓存目录本就为空"}
+        removed = 0
+        for child in cache_dir.iterdir():
+            try:
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                continue
+        return {"ok": True, "message": f"已清理 {removed} 项 Steam HTTP 缓存"}
+
+    if action == "compare_dns":
+        return {"ok": True, "data": diagnostics.compare_dns_resolvers()}
 
     if action == "launch_steam":
         if not steam_root:

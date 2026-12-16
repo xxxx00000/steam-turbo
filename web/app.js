@@ -2,11 +2,13 @@ const TOKEN = window.__STEAM_TURBO_TOKEN__ || "";
 
 const state = {
   bootstrap: null,
-  activePreset: "gigabit_cn",
+  lastScan: null,
+  activePreset: "high_speed",
   options: {
-    preset: "gigabit_cn",
-    cell_id: 202,
+    preset: "high_speed",
+    cell_id: 0,
     use_dev_cfg: true,
+    clear_throttle: true,
     disable_dual_stack: true,
     disable_http2: true,
     max_sockets_per_host: 24,
@@ -126,6 +128,12 @@ function renderBootstrap(data) {
     sel.appendChild(opt);
   });
   sel.value = String(state.options.cell_id);
+  document.getElementById("chkClearThrottle").checked = !!state.options.clear_throttle;
+
+  // Populate tailored admin commands
+  const ac = data.admin_commands || {};
+  const cmdText = [ac.tcp, ac.defender].filter(Boolean).join("\n");
+  document.getElementById("adminCmdsBox").textContent = cmdText || "netsh int tcp set global autotuninglevel=normal";
 
   renderPresets(data.presets || {});
   renderConvars(data.convars_meta || []);
@@ -145,12 +153,35 @@ function renderPresets(presets) {
       Object.assign(state.options, p, { preset: p.id });
       document.getElementById("selRegion").value = String(p.cell_id);
       document.getElementById("chkUseDevCfg").checked = !!p.use_dev_cfg;
+      document.getElementById("chkClearThrottle").checked = !!p.clear_throttle;
       renderPresets(presets);
       renderConvars(state.bootstrap.convars_meta || []);
       updatePreview();
     };
     grid.appendChild(card);
   });
+}
+
+function applyRecommendationToForm(rec) {
+  if (!rec || !state.bootstrap) return;
+  const presets = state.bootstrap.presets || {};
+  const presetObj = presets[rec.preset] || presets.high_speed;
+  if (presetObj) {
+    state.activePreset = presetObj.id;
+    Object.assign(state.options, presetObj, { preset: presetObj.id });
+  }
+  if (rec.cell_id !== undefined) state.options.cell_id = rec.cell_id;
+  if (rec.disable_dual_stack !== undefined) state.options.disable_dual_stack = !!rec.disable_dual_stack;
+  if (rec.disable_http2 !== undefined) state.options.disable_http2 = !!rec.disable_http2;
+  if (rec.max_sockets_per_host !== undefined) state.options.max_sockets_per_host = rec.max_sockets_per_host;
+  if (rec.clear_throttle !== undefined) state.options.clear_throttle = !!rec.clear_throttle;
+
+  document.getElementById("selRegion").value = String(state.options.cell_id);
+  document.getElementById("chkUseDevCfg").checked = !!state.options.use_dev_cfg;
+  document.getElementById("chkClearThrottle").checked = !!state.options.clear_throttle;
+  renderPresets(presets);
+  renderConvars(state.bootstrap.convars_meta || []);
+  updatePreview();
 }
 
 function renderConvars(meta) {
@@ -165,7 +196,7 @@ function renderConvars(meta) {
     if (item.type === "bool" || item.type === "inv_bool") {
       controlHtml = `<input type="checkbox" data-key="${item.key}" ${val ? "checked" : ""} ${enabled ? "" : "disabled"} />`;
     } else {
-      controlHtml = `<input type="number" class="num-input" data-key="${item.key}" min="${item.min}" max="${item.max}" step="${item.step || 1}" value="${val}" ${enabled ? "" : "disabled"} />`;
+      controlHtml = `<input type="number" class="num-input" data-key="${item.key}" min="${item.min}" max="${item.max}" step="${item.step || 1}" value="${val ?? 0}" ${enabled ? "" : "disabled"} />`;
     }
     wrap.innerHTML = `
       <div class="convar-row">
@@ -232,6 +263,7 @@ function renderBackups(backups) {
 }
 
 function renderScanResult(report) {
+  state.lastScan = report;
   const ring = document.getElementById("scoreRing");
   const num = document.getElementById("scoreNum");
   num.textContent = String(report.score);
@@ -244,7 +276,7 @@ function renderScanResult(report) {
       ? "当前 Steam 下载环境状态极佳！"
       : `发现 ${errors} 项严重瓶颈、${warns} 项待优化项目`;
   document.getElementById("scanSubline").textContent =
-    `最近日志峰值：${report.content_log?.peak_rate_mbps || 0} Mbps | 检测到活跃下载区域 CellID：${report.vdf_info?.cell_id_override ?? report.vdf_info?.current_cell_id ?? "未知"}`;
+    `近期日志峰值：${report.content_log?.peak_rate_mbps || 0} Mbps | 当前下载区域 CellID：${report.vdf_info?.cell_id_override ?? report.vdf_info?.current_cell_id ?? "自动"}`;
 
   const grid = document.getElementById("findingsGrid");
   grid.innerHTML = "";
@@ -298,10 +330,25 @@ function renderCdnTable(rows) {
   });
 }
 
+function renderDnsTable(data) {
+  const tbody = document.getElementById("dnsTableBody");
+  const rows = data.rows || [];
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">DNS 查询未返回结果。</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows
+    .map((r) => {
+      const ips = Array.isArray(r.ips) ? r.ips.join(", ") : (r.ips || "无结果");
+      return `<tr><td>${r.name}</td><td><code>${r.server || "系统默认"}</code></td><td><code>${ips}</code></td></tr>`;
+    })
+    .join("");
+}
+
 function renderBenchmark(res) {
   const v4 = res.ipv4?.mbps || 0;
   const v6 = res.ipv6?.mbps || 0;
-  const maxRef = Math.max(1000, v4, v6);
+  const maxRef = Math.max(100, v4, v6);
   document.getElementById("benchV4Val").textContent = `${res.ipv4.mb_s} MB/s (${v4} Mbps)`;
   document.getElementById("benchV6Val").textContent = `${res.ipv6.mb_s} MB/s (${v6} Mbps)`;
   document.getElementById("benchV4Bar").style.width = `${Math.min(100, Math.round((v4 / maxRef) * 100))}%`;
@@ -359,6 +406,10 @@ async function init() {
     state.options.cell_id = parseInt(e.target.value, 10);
   };
 
+  document.getElementById("chkClearThrottle").onchange = (e) => {
+    state.options.clear_throttle = e.target.checked;
+  };
+
   document.getElementById("chkUseDevCfg").onchange = (e) => {
     state.options.use_dev_cfg = e.target.checked;
     renderConvars(state.bootstrap?.convars_meta || []);
@@ -370,14 +421,20 @@ async function init() {
     try {
       const report = await runAsyncTask("/api/scan", { include_cdn_probe: true });
       renderScanResult(report);
-      toast("全维度体检完成");
+      toast("10 项全维度体检完成");
     } catch (e) {
       toast(e.message, true);
     }
   };
   document.getElementById("btnQuickScan").onclick = triggerScan;
   document.getElementById("btnRunScan").onclick = triggerScan;
-  document.getElementById("btnJumpOptimize").onclick = () => switchTab("optimize");
+  document.getElementById("btnJumpOptimize").onclick = () => {
+    if (state.lastScan?.recommend) {
+      applyRecommendationToForm(state.lastScan.recommend);
+      toast("已按本次体检结果自动预填优化参数");
+    }
+    switchTab("optimize");
+  };
 
   document.getElementById("btnRunBenchmark").onclick = async () => {
     try {
@@ -399,6 +456,20 @@ async function init() {
     }
   };
 
+  document.getElementById("btnDnsCompare").onclick = async () => {
+    const btn = document.getElementById("btnDnsCompare");
+    btn.disabled = true;
+    try {
+      const data = await apiPost("/api/dns-compare", { host: "dl.steam.clngaa.com" });
+      renderDnsTable(data);
+      toast("DNS 解析对比完成");
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   document.getElementById("btnApplyOpt").onclick = async () => {
     try {
       const autoRestart = document.getElementById("chkAutoRestart").checked;
@@ -412,7 +483,7 @@ async function init() {
   };
 
   document.getElementById("btnChangePath").onclick = async () => {
-    const cur = state.bootstrap?.steam_root || "E:\\Steam";
+    const cur = state.bootstrap?.steam_root || "C:\\Program Files (x86)\\Steam";
     const val = window.prompt("请输入 Steam 安装根目录（包含 steam.exe 的文件夹）：", cur);
     if (!val) return;
     try {
@@ -429,6 +500,16 @@ async function init() {
       const r = await apiPost("/api/tool", { action: "open_backups_dir" });
       toast(r.message, !r.ok);
     } catch (e) { toast(e.message, true); }
+  };
+
+  document.getElementById("btnCopyAdminCmds").onclick = async () => {
+    const text = document.getElementById("adminCmdsBox").textContent || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("已复制管理员修复命令到剪贴板");
+    } catch (_) {
+      toast("请手动选中文本框中的命令复制", true);
+    }
   };
 
   document.querySelectorAll("[data-tool]").forEach((btn) => {

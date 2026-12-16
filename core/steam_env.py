@@ -12,16 +12,16 @@ from typing import Any
 CREATE_NO_WINDOW = 0x08000000
 
 DOWNLOAD_REGIONS: list[dict[str, Any]] = [
-    {"cell_id": 202, "name": "中国 - 广州（推荐）", "group": "domestic", "note": "纯国内高带宽 CDN，避开海外拥塞"},
-    {"cell_id": 47, "name": "中国 - 上海", "group": "domestic", "note": "纯国内 CDN 节点"},
-    {"cell_id": 48, "name": "中国 - 北京", "group": "domestic", "note": "纯国内 CDN 节点"},
-    {"cell_id": 49, "name": "中国 - 成都", "group": "domestic", "note": "纯国内 CDN 节点"},
-    {"cell_id": 177, "name": "中国 - 深圳 / 华南", "group": "domestic", "note": "国内华南 CDN 节点"},
-    {"cell_id": 0, "name": "自动检测（按 IP 分配）", "group": "auto", "note": "由 Steam 根据公网 IP 自动指派"},
+    {"cell_id": 0, "name": "自动检测（按当前 IP 就近分配）", "group": "auto", "note": "推荐默认项，由 Steam 按运营商与地域自动分配"},
+    {"cell_id": 47, "name": "中国 - 上海", "group": "domestic", "note": "纯国内华东 CDN 节点"},
+    {"cell_id": 48, "name": "中国 - 北京", "group": "domestic", "note": "纯国内华北 CDN 节点"},
+    {"cell_id": 49, "name": "中国 - 成都", "group": "domestic", "note": "纯国内西南 CDN 节点"},
+    {"cell_id": 202, "name": "中国 - 广州", "group": "domestic", "note": "纯国内华南高带宽 CDN 节点"},
+    {"cell_id": 177, "name": "中国 - 深圳 / 华南", "group": "domestic", "note": "纯国内华南 CDN 节点"},
     {"cell_id": 58, "name": "中国 - 香港（参考）", "group": "overseas", "note": "含香港官方 SteamCache，晚高峰易 TLS 拥塞"},
-    {"cell_id": 33, "name": "日本 - 东京", "group": "overseas", "note": "含东京 SteamCache，适合有高质量国际出口"},
+    {"cell_id": 33, "name": "日本 - 东京", "group": "overseas", "note": "含东京 SteamCache，适合拥有高质量国际出口环境"},
     {"cell_id": 31, "name": "新加坡", "group": "overseas", "note": "东南亚 SteamCache"},
-    {"cell_id": 41, "name": "荷兰 - 阿姆斯特丹", "group": "overseas", "note": "欧洲节点，国内直连极慢（常见锁区元凶）"},
+    {"cell_id": 41, "name": "荷兰 - 阿姆斯特丹", "group": "overseas", "note": "欧洲节点，适合欧洲地区用户，国内直连延迟高"},
 ]
 
 REGION_NAME_MAP: dict[int, str] = {int(r["cell_id"]): str(r["name"]) for r in DOWNLOAD_REGIONS}
@@ -32,8 +32,8 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
         "convar": "@bDisableDualStackDownloads",
         "type": "bool",
         "default": True,
-        "label": "强制仅走 IPv4 下载（绕过 NAT66 500M 墙）",
-        "desc": "关闭 Steam 内置双栈客户端的 IPv6 下载倾向，避免二级路由软件 NAT66 导致速度死锁在 ~500 Mbps。",
+        "label": "强制仅走 IPv4 下载（规避 IPv6 异常 / NAT66 瓶颈）",
+        "desc": "关闭 Steam 内置双栈客户端的 IPv6 下载倾向；当本地路由器的软件 NAT66 转发能力不足或运营商 IPv6 跨网路由不佳时，可显著提升下载吞吐。",
     },
     {
         "key": "disable_http2",
@@ -48,29 +48,29 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
         "convar": "@cCSClientMaxNumSocketsPerHost",
         "type": "int",
         "default": 24,
-        "min": 4,
+        "min": 0,
         "max": 48,
-        "label": "单 CDN 主机最大并发 Socket 数",
-        "desc": "突破默认 4~8 条连接限制，高延迟跨网 CDN 下提升总吞吐（推荐 16~24）。",
+        "label": "单 CDN 主机最大并发 Socket 数（0=不写入）",
+        "desc": "突破默认 4~8 条连接限制，高延迟或跨运营商 CDN 下提升总吞吐（高速宽带推荐 16~24）。",
     },
     {
         "key": "default_initial_sources",
         "convar": "@cDefaultInitialDownloadSources",
         "type": "int",
         "default": 10,
-        "min": 2,
+        "min": 0,
         "max": 20,
-        "label": "初始并发下载源数量",
-        "desc": "开始下载时同时启用的内容服务器数量，避免只先连 1~2 个慢源。",
+        "label": "初始并发下载源数量（0=不写入）",
+        "desc": "开始下载时同时启用的内容服务器数量，避免只先连少数慢源。",
     },
     {
         "key": "max_initial_sources",
         "convar": "@cMaxInitialDownloadSources",
         "type": "int",
         "default": 15,
-        "min": 4,
+        "min": 0,
         "max": 30,
-        "label": "最大初始下载源数量",
+        "label": "最大初始下载源数量（0=不写入）",
         "desc": "允许客户端初始并发调度更多内容节点。",
     },
     {
@@ -78,9 +78,9 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
         "convar": "@cMaxContentServersToRequest",
         "type": "int",
         "default": 20,
-        "min": 5,
+        "min": 0,
         "max": 40,
-        "label": "向目录请求的最大服务器数量",
+        "label": "向目录请求的最大服务器数量（0=不写入）",
         "desc": "从 Steam 目录一次拉取的候选服务器上限。",
     },
     {
@@ -88,10 +88,10 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
         "convar": "@fDownloadRateImprovementToAddAnotherConnection",
         "type": "float",
         "default": 1.0,
-        "min": 0.5,
+        "min": 0.0,
         "max": 2.0,
         "step": 0.1,
-        "label": "追加新连接的增速判定阈值",
+        "label": "追加新连接的增速判定阈值（0=不写入）",
         "desc": "默认 1.2 较保守；降到 1.0 可更积极地自动增加并发连接。",
     },
     {
@@ -99,9 +99,9 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
         "convar": "@csecUpdateTargetNumConnectionsEpoch",
         "type": "int",
         "default": 3,
-        "min": 1,
+        "min": 0,
         "max": 20,
-        "label": "并发连接数爬坡评估周期（秒）",
+        "label": "并发连接数爬坡评估周期（秒，0=不写入）",
         "desc": "每隔多少秒评估一次是否继续增加连接数，缩短到 3 秒可更快跑满带宽。",
     },
 ]
@@ -160,8 +160,58 @@ def detect_steam_root(override: str | None = None) -> Path | None:
     return None
 
 
+def _read_reg_download_throttle() -> int | None:
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            val, _ = winreg.QueryValueEx(key, "DownloadThrottleKbps")
+            return int(val)
+    except OSError:
+        return None
+    except (ValueError, TypeError):
+        return None
+
+
+def parse_userdata_download_settings(steam_root: Path) -> dict[str, Any]:
+    """Read displayratesasbits and DownloadThrottleKbps from userdata/*/config/localconfig.vdf."""
+    info: dict[str, Any] = {
+        "display_rates_as_bits": False,
+        "local_throttle_kbps": None,
+    }
+    udata = steam_root / "userdata"
+    if not udata.is_dir():
+        return info
+
+    latest_file: Path | None = None
+    latest_mtime = -1.0
+    for child in udata.iterdir():
+        if not child.is_dir():
+            continue
+        lc = child / "config" / "localconfig.vdf"
+        if lc.is_file():
+            mtime = lc.stat().st_mtime
+            if mtime > latest_mtime:
+                latest_mtime = mtime
+                latest_file = lc
+
+    if not latest_file:
+        return info
+
+    text = latest_file.read_text(encoding="utf-8", errors="replace")
+    m_bits = re.search(r'"displayratesasbits"\s+"(-?\d+)"', text, re.IGNORECASE)
+    if m_bits:
+        info["display_rates_as_bits"] = int(m_bits.group(1)) == 1
+    m_throt = re.search(r'"DownloadThrottleKbps"\s+"(-?\d+)"', text, re.IGNORECASE)
+    if m_throt:
+        info["local_throttle_kbps"] = int(m_throt.group(1))
+    return info
+
+
 def parse_config_vdf(config_path: Path) -> dict[str, Any]:
-    """Read key download/network settings from Steam config/config.vdf."""
+    """Read key download/network settings from Steam config/config.vdf and related user config."""
     info: dict[str, Any] = {
         "exists": config_path.is_file(),
         "cell_id_override": None,
@@ -169,6 +219,8 @@ def parse_config_vdf(config_path: Path) -> dict[str, Any]:
         "rate": None,
         "recent_download_rate": None,
         "download_throttle_kbps": None,
+        "auto_update_window_enabled": False,
+        "display_rates_as_bits": False,
         "ipv6check_http_state": "",
         "ipv6check_udp_state": "",
     }
@@ -189,10 +241,49 @@ def parse_config_vdf(config_path: Path) -> dict[str, Any]:
     info["current_cell_id"] = _find_int("CurrentCellID")
     info["rate"] = _find_int("Rate")
     info["recent_download_rate"] = _find_int("RecentDownloadRate")
-    info["download_throttle_kbps"] = _find_int("DownloadThrottleKbps")
+    info["auto_update_window_enabled"] = (_find_int("AutoUpdateWindowEnabled") or 0) == 1
     info["ipv6check_http_state"] = _find_str("ipv6check_http_state")
     info["ipv6check_udp_state"] = _find_str("ipv6check_udp_state")
+
+    vdf_throttle = _find_int("DownloadThrottleKbps")
+    steam_root = config_path.parent.parent
+    ud_info = parse_userdata_download_settings(steam_root)
+    reg_throttle = _read_reg_download_throttle()
+
+    throttle_candidates = [
+        t for t in (vdf_throttle, ud_info.get("local_throttle_kbps"), reg_throttle) if t is not None and t > 0
+    ]
+    info["download_throttle_kbps"] = max(throttle_candidates) if throttle_candidates else None
+    info["display_rates_as_bits"] = bool(ud_info.get("display_rates_as_bits"))
     return info
+
+
+def clear_download_throttle(config_path: Path) -> bool:
+    """Clear DownloadThrottleKbps in config.vdf and HKCU registry if present."""
+    changed = False
+    if config_path.is_file():
+        text = config_path.read_text(encoding="utf-8", errors="replace")
+        pat = re.compile(r'^([ \t]*)"DownloadThrottleKbps"[ \t]+"[1-9]\d*"[ \t]*$', re.MULTILINE)
+        if pat.search(text):
+            new_text = pat.sub(r'\1"DownloadThrottleKbps"\t\t"0"', text)
+            config_path.write_text(new_text, encoding="utf-8")
+            changed = True
+
+    if os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", 0, winreg.KEY_SET_VALUE) as key:
+                try:
+                    val, _ = winreg.QueryValueEx(key, "DownloadThrottleKbps")
+                    if int(val) > 0:
+                        winreg.SetValueEx(key, "DownloadThrottleKbps", 0, winreg.REG_DWORD, 0)
+                        changed = True
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    return changed
 
 
 def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
@@ -203,7 +294,6 @@ def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
     def _set_or_remove_key(content: str, key: str, value: str | None, anchor_after: str | None = None) -> str:
         pattern = re.compile(rf'^([ \t]*)"{re.escape(key)}"[ \t]+"[^"]*"[ \t]*$', re.MULTILINE)
         if value is None:
-            # Remove matching line along with one trailing newline
             return re.sub(rf'^[ \t]*"{re.escape(key)}"[ \t]+"[^"]*"[ \t]*\r?\n?', "", content, flags=re.MULTILINE)
         if pattern.search(content):
             return pattern.sub(rf'\1"{key}"\t\t"{value}"', content, count=1)
@@ -214,7 +304,6 @@ def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
                 indent = m.group(1)
                 insert_line = f'{m.group(0)}{newline}{indent}"{key}"\t\t"{value}"'
                 return content[: m.start()] + insert_line + content[m.end() :]
-        # Fallback: insert right after "Steam"\n{
         steam_pat = re.compile(r'^([ \t]*)"Steam"\r?\n\1\{', re.MULTILINE)
         m = steam_pat.search(content)
         if m:
@@ -246,7 +335,7 @@ def parse_steam_dev_cfg(cfg_path: Path) -> dict[str, Any]:
             if len(parts) == 2:
                 values[parts[0]] = parts[1].strip()
 
-    parsed: dict[str, Any] = {
+    return {
         "exists": cfg_path.is_file(),
         "raw": raw,
         "convars": values,
@@ -259,27 +348,26 @@ def parse_steam_dev_cfg(cfg_path: Path) -> dict[str, Any]:
         "rate_improvement": _safe_float(values.get("@fDownloadRateImprovementToAddAnotherConnection")),
         "epoch_sec": _safe_int(values.get("@csecUpdateTargetNumConnectionsEpoch")),
     }
-    return parsed
 
 
 def render_steam_dev_cfg(options: dict[str, Any]) -> str:
     """Render clean UTF-8 (no BOM) steam_dev.cfg content from UI/preset options."""
     lines: list[str] = []
-    if options.get("disable_dual_stack", True):
+    if options.get("disable_dual_stack"):
         lines.append("@bDisableDualStackDownloads 1")
-    if options.get("disable_http2", True):
+    if options.get("disable_http2"):
         lines.append("@nClientDownloadEnableHTTP2PlatformWindows 0")
-    if options.get("max_sockets_per_host"):
+    if (options.get("max_sockets_per_host") or 0) > 0:
         lines.append(f"@cCSClientMaxNumSocketsPerHost {int(options['max_sockets_per_host'])}")
-    if options.get("default_initial_sources"):
+    if (options.get("default_initial_sources") or 0) > 0:
         lines.append(f"@cDefaultInitialDownloadSources {int(options['default_initial_sources'])}")
-    if options.get("max_initial_sources"):
+    if (options.get("max_initial_sources") or 0) > 0:
         lines.append(f"@cMaxInitialDownloadSources {int(options['max_initial_sources'])}")
-    if options.get("max_servers_to_request"):
+    if (options.get("max_servers_to_request") or 0) > 0:
         lines.append(f"@cMaxContentServersToRequest {int(options['max_servers_to_request'])}")
-    if options.get("rate_improvement") is not None:
+    if options.get("rate_improvement") is not None and float(options["rate_improvement"]) > 0:
         lines.append(f"@fDownloadRateImprovementToAddAnotherConnection {float(options['rate_improvement']):.1f}")
-    if options.get("epoch_sec"):
+    if (options.get("epoch_sec") or 0) > 0:
         lines.append(f"@csecUpdateTargetNumConnectionsEpoch {int(options['epoch_sec'])}")
     return ("\n".join(lines) + "\n") if lines else ""
 
@@ -302,8 +390,32 @@ def parse_library_folders(steam_root: Path) -> list[dict[str, Any]]:
     return libraries
 
 
+def inspect_downloading_folder(steam_root: Path) -> dict[str, Any]:
+    """Count pending/leftover folders inside steamapps/downloading across libraries."""
+    dirs = 0
+    total_bytes = 0
+    for lib in parse_library_folders(steam_root):
+        dl_dir = Path(lib["path"]) / "steamapps" / "downloading"
+        if not dl_dir.is_dir():
+            continue
+        try:
+            for item in dl_dir.iterdir():
+                if item.is_dir():
+                    dirs += 1
+                    # Shallow size estimate for speed (top-level files + 1 level)
+                    for sub in item.iterdir():
+                        if sub.is_file():
+                            total_bytes += sub.stat().st_size
+        except OSError:
+            continue
+    return {
+        "pending_dirs": dirs,
+        "approx_mb": round(total_bytes / (1024 * 1024), 1),
+    }
+
+
 def parse_content_log(steam_root: Path, max_lines: int = 800) -> dict[str, Any]:
-    """Parse Steam logs/content_log.txt for recent servers, IPv6 usage, chunk errors, and speeds."""
+    """Parse Steam logs/content_log.txt for latest-session servers, IPv6 usage, errors, and speeds."""
     log_path = steam_root / "logs" / "content_log.txt"
     result: dict[str, Any] = {
         "exists": log_path.is_file(),
@@ -323,7 +435,6 @@ def parse_content_log(steam_root: Path, max_lines: int = 800) -> dict[str, Any]:
         return result
 
     lines = _tail_lines(log_path, max_lines)
-    # Scope server/IPv6/error flags to the latest Steam client session when available
     session_start = 0
     for idx, line in enumerate(lines):
         if "Client version:" in line:
@@ -448,7 +559,6 @@ def shutdown_steam(steam_root: Path, timeout: int = 15) -> bool:
             return True
         time.sleep(1.0)
 
-    # Fallback force kill only after graceful shutdown times out
     for proc_name in ("steam.exe", "steamwebhelper.exe"):
         try:
             _run_silent(["taskkill", "/F", "/IM", proc_name], timeout=5)

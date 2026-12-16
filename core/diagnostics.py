@@ -1,4 +1,4 @@
-"""Network, IPv6 NAT66, Steam CDN, proxy, and disk/CPU diagnostics for Steam Turbo."""
+"""Universal Steam download bottleneck diagnostics (10-point inspection, CDN probe, dual-stack benchmark)."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ from core import steam_env
 CREATE_NO_WINDOW = 0x08000000
 
 CDN_PROBE_TARGETS: list[dict[str, Any]] = [
-    {"host": "dl.steam.clngaa.com", "label": "国内 CDN（蓝汛/联通合作）", "group": "domestic", "port": 80, "tls": False},
-    {"host": "st.dl.eccdnx.com", "label": "国内 CDN（网宿/Eccdnx）", "group": "domestic", "port": 80, "tls": False},
-    {"host": "xz.pphimalayanrt.com", "label": "国内 CDN（阿里云/喜马拉雅）", "group": "domestic", "port": 80, "tls": False},
+    {"host": "dl.steam.clngaa.com", "label": "国内 Steam CDN (clngaa)", "group": "domestic", "port": 80, "tls": False},
+    {"host": "st.dl.eccdnx.com", "label": "国内 Steam CDN (eccdnx)", "group": "domestic", "port": 80, "tls": False},
+    {"host": "xz.pphimalayanrt.com", "label": "国内 Steam CDN (pphimalayanrt)", "group": "domestic", "port": 80, "tls": False},
     {"host": "cdn-ali.content.steamchina.com", "label": "蒸汽平台阿里云 CDN", "group": "steamchina", "port": 443, "tls": True},
     {"host": "cdn-qc.content.steamchina.com", "label": "蒸汽平台腾讯云 CDN", "group": "steamchina", "port": 443, "tls": True},
     {"host": "cdn-ws.content.steamchina.com", "label": "蒸汽平台网宿 CDN", "group": "steamchina", "port": 443, "tls": True},
@@ -36,6 +36,10 @@ BENCHMARK_URLS: list[str] = [
 
 PROXY_PROC_PATTERN = re.compile(
     r"clash|mihomo|v2ray|xray|sing-box|nekoray|flclash|verge|uu|leigod|xunyou|biubiu|watt|wireguard|tailscale|openvpn|zerotier",
+    re.IGNORECASE,
+)
+TUN_ADAPTER_PATTERN = re.compile(
+    r"wintun|clash|mihomo|wireguard|tailscale|tap|tun|uu|leigod|vpn",
     re.IGNORECASE,
 )
 
@@ -74,7 +78,27 @@ def _run_cmd(args: list[str], timeout: int = 8) -> str:
         return ""
 
 
-def _probe_single_endpoint(host: str, port: int, family: socket.AddressFamily, use_tls: bool, timeout: float = 2.5) -> dict[str, Any]:
+def parse_link_speed_mbps(link_speed: str) -> float | None:
+    """Parse Windows Get-NetAdapter LinkSpeed string (e.g. '100 Mbps', '2.4 Gbps') into Mbps."""
+    if not link_speed:
+        return None
+    m = re.search(r"([\d.]+)\s*(Gbps|Mbps|Kbps|bps)", link_speed, re.IGNORECASE)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = m.group(2).lower()
+    if unit == "gbps":
+        return round(val * 1000.0, 1)
+    if unit == "mbps":
+        return round(val, 1)
+    if unit == "kbps":
+        return round(val / 1000.0, 3)
+    return round(val / 1_000_000.0, 6)
+
+
+def _probe_single_endpoint(
+    host: str, port: int, family: socket.AddressFamily, use_tls: bool, timeout: float = 2.5
+) -> dict[str, Any]:
     proto = "IPv6" if family == socket.AF_INET6 else "IPv4"
     res: dict[str, Any] = {
         "proto": proto,
@@ -163,10 +187,44 @@ def probe_all_cdns(progress_cb: Callable[[int, int, str], None] | None = None) -
     return [results[i] for i in range(len(CDN_PROBE_TARGETS))]
 
 
-def inspect_network_and_nat66(steam_root: Path | None) -> dict[str, Any]:
-    """Inspect active NICs, Wi-Fi RSSI, TCP Global, proxy settings, and IPv6 NAT66 / double-NAT signs."""
+def compare_dns_resolvers(host: str = "dl.steam.clngaa.com") -> dict[str, Any]:
+    """Compare Steam CDN DNS resolution across local DNS, AliDNS, DNSPod, and 114DNS."""
+    resolvers = [
+        {"name": "系统默认 DNS", "server": ""},
+        {"name": "阿里 AliDNS (223.5.5.5)", "server": "223.5.5.5"},
+        {"name": "腾讯 DNSPod (119.29.29.29)", "server": "119.29.29.29"},
+        {"name": "114DNS (114.114.114.114)", "server": "114.114.114.114"},
+    ]
+    ps_tpl = (
+        "$ErrorActionPreference='SilentlyContinue'; "
+        "$items = @({items}); "
+        "$out = foreach ($it in $items) {{ "
+        "  $r = if ($it.s) {{ Resolve-DnsName -Name '{host}' -Type A -Server $it.s -DnsOnly -ErrorAction SilentlyContinue }} "
+        "       else {{ Resolve-DnsName -Name '{host}' -Type A -ErrorAction SilentlyContinue }}; "
+        "  $ips = @($r | Where-Object {{ $_.Type -eq 'A' }} | Select-Object -ExpandProperty IPAddress); "
+        "  [PSCustomObject]@{{ name=$it.n; server=$it.s; ips=$ips }} "
+        "}}; $out | ConvertTo-Json -Depth 3 -Compress"
+    )
+    items_ps = ",".join(f"@{{n='{r['name']}';s='{r['server']}'}}" for r in resolvers)
+    raw = _run_ps(ps_tpl.format(items=items_ps, host=host), timeout=8)
+    rows: list[dict[str, Any]] = []
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                parsed = [parsed]
+            rows = parsed
+        except Exception:
+            pass
+    return {"host": host, "rows": rows}
+
+
+def inspect_network_stack(steam_root: Path | None) -> dict[str, Any]:
+    """Inspect active NICs, TUN adapters, Wi-Fi RSSI, TCP Global, proxy settings, and IPv6 NAT66 / double-NAT signs."""
     info: dict[str, Any] = {
         "adapters": [],
+        "tun_adapters": [],
+        "primary_link_mbps": None,
         "wlan": {},
         "ipv6_addresses": [],
         "has_ula_ipv6": False,
@@ -177,6 +235,7 @@ def inspect_network_and_nat66(steam_root: Path | None) -> dict[str, Any]:
         "nat66_suspected": False,
         "tcp_autotuning": "",
         "congestion_provider": "",
+        "rss_enabled": None,
         "system_proxy_enabled": False,
         "system_proxy_server": "",
         "winhttp_proxy": "",
@@ -199,7 +258,22 @@ $tcp = if ($tcpObj) { [PSCustomObject]@{ AutoTuningLevelLocal = "$($tcpObj.AutoT
     if raw:
         try:
             data = json.loads(raw)
-            info["adapters"] = data.get("up") or []
+            adapters = data.get("up") or []
+            physical_adapters: list[dict[str, Any]] = []
+            for ad in adapters:
+                name = str(ad.get("Name") or "")
+                desc = str(ad.get("InterfaceDescription") or "")
+                mbps = parse_link_speed_mbps(str(ad.get("LinkSpeed") or ""))
+                ad["link_mbps"] = mbps
+                if TUN_ADAPTER_PATTERN.search(f"{name} {desc}"):
+                    info["tun_adapters"].append(ad)
+                else:
+                    physical_adapters.append(ad)
+            info["adapters"] = physical_adapters or adapters
+            speeds = [a["link_mbps"] for a in info["adapters"] if a.get("link_mbps") is not None]
+            if speeds:
+                info["primary_link_mbps"] = max(speeds)
+
             v6_list = data.get("v6") or []
             info["ipv6_addresses"] = v6_list
             for item in v6_list:
@@ -232,6 +306,13 @@ $tcp = if ($tcpObj) { [PSCustomObject]@{ AutoTuningLevelLocal = "$($tcpObj.AutoT
     if steam_root:
         info["steam_external_ipv6"] = steam_env.parse_connection_log_ipv6(steam_root)
 
+    # Check TCP RSS via netsh
+    tcp_global = _run_cmd(["netsh", "int", "tcp", "show", "global"], timeout=5)
+    if tcp_global:
+        m_rss = re.search(r"Receive-Side Scaling State\s*:\s*(\S+)", tcp_global, re.IGNORECASE)
+        if m_rss:
+            info["rss_enabled"] = m_rss.group(1).lower() == "enabled"
+
     # Check WLAN details
     wlan_out = _run_cmd(["netsh", "wlan", "show", "interfaces"], timeout=5)
     if wlan_out:
@@ -244,6 +325,8 @@ $tcp = if ($tcpObj) { [PSCustomObject]@{ AutoTuningLevelLocal = "$($tcpObj.AutoT
             (r"接收速率\(Mbps\)\s*:\s*(\d+)", "rx_mbps"),
             (r"Channel\s*:\s*(\d+)", "channel"),
             (r"信道\s*:\s*(\d+)", "channel"),
+            (r"Band\s*:\s*(.+)", "band"),
+            (r"频带\s*:\s*(.+)", "band"),
             (r"Radio type\s*:\s*(.+)", "radio"),
             (r"无线电类型\s*:\s*(.+)", "radio"),
         ]:
@@ -269,31 +352,37 @@ $tcp = if ($tcpObj) { [PSCustomObject]@{ AutoTuningLevelLocal = "$($tcpObj.AutoT
     return info
 
 
-def inspect_disks_and_cpu(steam_root: Path | None) -> dict[str, Any]:
-    """Check library drives (NVMe/SSD/HDD, free space) and logical CPU count."""
+def inspect_hardware_and_av(steam_root: Path | None) -> dict[str, Any]:
+    """Check library drives (NVMe/SSD/HDD, free space % & GB), CPU cores, and Defender real-time scan."""
     info: dict[str, Any] = {
         "cpu_name": "",
         "logical_cpus": os.cpu_count() or 0,
+        "defender_realtime": None,
         "libraries": [],
     }
     libs = steam_env.parse_library_folders(steam_root) if steam_root else []
     ps_disk = r"""
 $ErrorActionPreference='SilentlyContinue'
 $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name)
+$mp = Get-MpPreference
+$defRt = if ($mp) { -not [bool]$mp.DisableRealtimeMonitoring } else { $null }
 $vols = Get-Volume | Where-Object { $_.DriveLetter } | ForEach-Object {
     $dl = $_.DriveLetter
     $disk = Get-Partition -DriveLetter $dl -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1
     $pd = if ($disk) { Get-PhysicalDisk | Where-Object { $_.DeviceId -eq $disk.Number } | Select-Object -First 1 } else { $null }
+    $sz = [double]$_.Size
+    $rem = [double]$_.SizeRemaining
     [PSCustomObject]@{
         drive = "${dl}:"
         fs = $_.FileSystem
-        free_gb = [math]::Round($_.SizeRemaining / 1GB, 1)
-        size_gb = [math]::Round($_.Size / 1GB, 1)
+        free_gb = [math]::Round($rem / 1GB, 1)
+        size_gb = [math]::Round($sz / 1GB, 1)
+        free_pct = if ($sz -gt 0) { [math]::Round(($rem / $sz) * 100, 1) } else { $null }
         media = if ($pd) { "$($pd.BusType) $($pd.MediaType)" } else { "Unknown" }
         health = if ($pd) { "$($pd.HealthStatus)" } else { "Unknown" }
     }
 }
-@{ cpu=$cpu; vols=@($vols) } | ConvertTo-Json -Depth 4 -Compress
+@{ cpu=$cpu; defender_realtime=$defRt; vols=@($vols) } | ConvertTo-Json -Depth 4 -Compress
 """
     raw = _run_ps(ps_disk, timeout=8)
     vol_map: dict[str, dict[str, Any]] = {}
@@ -301,6 +390,7 @@ $vols = Get-Volume | Where-Object { $_.DriveLetter } | ForEach-Object {
         try:
             data = json.loads(raw)
             info["cpu_name"] = str(data.get("cpu") or "").strip()
+            info["defender_realtime"] = data.get("defender_realtime")
             for v in data.get("vols") or []:
                 vol_map[str(v.get("drive", "")).upper()] = v
         except Exception:
@@ -314,8 +404,9 @@ $vols = Get-Volume | Where-Object { $_.DriveLetter } | ForEach-Object {
                 "path": lib["path"],
                 "drive": drv,
                 "media": v.get("media", "Unknown"),
-                "free_gb": v.get("free_gb", None),
-                "size_gb": v.get("size_gb", None),
+                "free_gb": v.get("free_gb"),
+                "size_gb": v.get("size_gb"),
+                "free_pct": v.get("free_pct"),
                 "health": v.get("health", "Unknown"),
             }
         )
@@ -344,11 +435,11 @@ def evaluate_nat66_risk(
     ipv4_mbps: float | None = None,
     ipv6_mbps: float | None = None,
 ) -> dict[str, Any]:
-    """Pure evaluation helper for NAT66 / IPv6 bottleneck detection (unit-tested)."""
+    """Bandwidth-agnostic evaluation helper for NAT66 / IPv6 throughput bottlenecks."""
     nat66_topology = has_ula_ipv6 and not has_global_ipv6
     benchmark_bottleneck = False
-    if ipv4_mbps and ipv6_mbps and ipv4_mbps > 0:
-        if ipv4_mbps >= ipv6_mbps * 1.25 and ipv6_mbps <= 620.0:
+    if ipv4_mbps is not None and ipv6_mbps is not None and ipv4_mbps >= 50.0:
+        if ipv6_mbps <= 0.1 or ipv4_mbps >= ipv6_mbps * 1.25:
             benchmark_bottleneck = True
     return {
         "nat66_topology": nat66_topology,
@@ -363,7 +454,7 @@ def run_full_diagnostics(
     include_cdn_probe: bool = True,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Execute full read-only Steam download diagnostics and produce recommendations."""
+    """Execute 10-point read-only Steam download diagnostics and build tailored recommendations."""
     total_steps = 6 if include_cdn_probe else 5
     step = 0
 
@@ -373,240 +464,333 @@ def run_full_diagnostics(
         if progress_cb:
             progress_cb(step, total_steps, msg)
 
-    _tick("读取 Steam 配置与下载日志...")
+    _tick("读取 Steam 配置、限速设置与下载日志...")
     vdf_info = steam_env.parse_config_vdf(steam_root / "config" / "config.vdf") if steam_root else {"exists": False}
     dev_cfg = steam_env.parse_steam_dev_cfg(steam_root / "steam_dev.cfg") if steam_root else {"exists": False}
     content_log = steam_env.parse_content_log(steam_root) if steam_root else {"exists": False}
+    dl_cache = steam_env.inspect_downloading_folder(steam_root) if steam_root else {"pending_dirs": 0, "approx_mb": 0.0}
 
-    _tick("检测网卡、代理、IPv6 NAT66 与路由拓扑...")
-    net_info = inspect_network_and_nat66(steam_root)
+    _tick("检测网卡链路、Wi-Fi、代理、TCP 协议栈与 IPv6 拓扑...")
+    net_info = inspect_network_stack(steam_root)
 
-    _tick("检查游戏库磁盘类型与 CPU 性能...")
-    hw_info = inspect_disks_and_cpu(steam_root)
+    _tick("检查游戏库磁盘介质、可用容量、CPU 与安全软件...")
+    hw_info = inspect_hardware_and_av(steam_root)
 
-    _tick("扫描系统 Hosts 与 DNS 解析...")
+    _tick("扫描系统 Hosts 与 DNS 解析配置...")
     hosts_info = inspect_hosts_file()
 
     cdn_probe: list[dict[str, Any]] = []
     if include_cdn_probe:
-        _tick("实时探测国内与海外 Steam CDN 延迟及 TLS 握手...")
+        _tick("实时探测国内与周边 Steam CDN 延迟及 TLS 握手...")
         cdn_probe = probe_all_cdns()
 
-    _tick("生成诊断结论与优化方案...")
+    _tick("综合评估 10 项瓶颈指标并生成推荐方案...")
 
     findings: list[dict[str, Any]] = []
     score = 100
-    recommend = {
-        "preset": "gigabit_cn",
-        "cell_id": 202,
+    primary_link = net_info.get("primary_link_mbps")
+    is_high_speed_link = primary_link is None or primary_link >= 500.0
+
+    recommend: dict[str, Any] = {
+        "preset": "high_speed" if is_high_speed_link else "balanced",
+        "cell_id": vdf_info.get("cell_id_override") or 0,
         "disable_dual_stack": False,
         "disable_http2": True,
-        "max_sockets_per_host": 24,
+        "max_sockets_per_host": 24 if is_high_speed_link else 12,
+        "clear_throttle": False,
     }
 
-    # 1. Region / CellID check
+    # 1. Download region & overseas nodes
     override_cid = vdf_info.get("cell_id_override")
     effective_cid = override_cid if override_cid is not None else vdf_info.get("current_cell_id")
-    region_name = steam_env.REGION_NAME_MAP.get(effective_cid or -1, f"CellID {effective_cid}" if effective_cid is not None else "未知")
-    if effective_cid in (41, 33, 31, 58) or content_log.get("overseas_caches"):
-        score -= 30
+    region_name = steam_env.REGION_NAME_MAP.get(
+        effective_cid if effective_cid is not None else -1,
+        f"CellID {effective_cid}" if effective_cid is not None else "自动",
+    )
+    overseas_caches = content_log.get("overseas_caches") or []
+    if effective_cid in (41, 33, 31, 58) or overseas_caches:
+        score -= 22
+        recommend["cell_id"] = 202
         findings.append(
             {
                 "id": "region",
-                "title": "Steam 下载区域 / 海外慢速节点",
-                "level": "error",
-                "summary": f"当前区域为「{region_name}」，检测到海外 SteamCache 节点（{len(content_log.get('overseas_caches', []))} 个），会挤占国内高速 CDN 槽位。",
-                "detail": "国内联通/电信直连海外 SteamCache 在晚高峰 TLS 握手常超 450~1800ms，容易拖垮总速度或导致尾包卡死在 <1 MB/s。建议切换至纯国内节点（中国 - 广州 CellID 202）。",
+                "title": "1. Steam 下载地区与节点调度",
+                "level": "error" if (effective_cid == 41 or overseas_caches) else "warn",
+                "summary": f"当前区域为「{region_name}」"
+                + (f"，近期下载命中了 {len(overseas_caches)} 个海外 SteamCache 节点，跨国延迟与 TLS 握手可能严重拉低并发吞吐。" if overseas_caches else "，若非拥有高质量国际出口，建议改回自动检测或本地就近节点。"),
+                "detail": f"涉及节点：{', '.join(overseas_caches[:6]) or region_name}。国内用户推荐设为「自动检测 (0)」或北京/上海/广州等纯国内节点。",
             }
         )
     else:
         findings.append(
             {
                 "id": "region",
-                "title": "Steam 下载区域设置",
+                "title": "1. Steam 下载地区与节点调度",
                 "level": "ok",
-                "summary": f"当前下载区域：{region_name}（未发现海外节点抢槽）",
-                "detail": f"最近下载记录中的国内 CDN：{', '.join(content_log.get('domestic_cdns') or []) or '暂无近期下载记录'}",
+                "summary": f"当前下载区域：{region_name}（近期日志未见海外慢速节点抢槽）",
+                "detail": f"近期命中的 CDN：{', '.join(content_log.get('domestic_cdns') or []) or '暂无近期下载记录'}",
             }
         )
 
-    # 2. NAT66 / IPv6 bottleneck check
+    # 2. Steam client bandwidth throttle & units
+    throttle = vdf_info.get("download_throttle_kbps")
+    bits_mode = bool(vdf_info.get("display_rates_as_bits"))
+    unit_tip = "当前界面单位为 Mbps（bps）" if bits_mode else "当前界面单位为 MB/s（100M≈12.5 MB/s，300M≈37.5 MB/s，1000M≈125 MB/s）"
+    if throttle and throttle > 0:
+        score -= 22
+        recommend["clear_throttle"] = True
+        findings.append(
+            {
+                "id": "steam_throttle",
+                "title": "2. Steam 客户端限速与显示单位",
+                "level": "error",
+                "summary": f"检测到 Steam 启用了隐藏/手动下载限速：{throttle} KB/s（约 {round(throttle / 1024, 1)} MB/s）。",
+                "detail": f"{unit_tip}。优化器可一键为您清除此限速。",
+            }
+        )
+    else:
+        findings.append(
+            {
+                "id": "steam_throttle",
+                "title": "2. Steam 客户端限速与显示单位",
+                "level": "ok",
+                "summary": f"未设置 Steam 客户端下载限速；{unit_tip}。",
+                "detail": "请注意区分运营商带宽单位 Mbps 与 Steam 默认显示单位 MB/s（8 Mbps = 1 MB/s）。",
+            }
+        )
+
+    # 3. IPv6 / NAT66 bottleneck
     nat66_eval = evaluate_nat66_risk(
         has_ula_ipv6=bool(net_info.get("has_ula_ipv6")),
         has_global_ipv6=bool(net_info.get("has_global_ipv6")),
         used_ipv6_in_download=bool(content_log.get("used_ipv6_in_download")),
     )
     if nat66_eval["nat66_topology"] and not dev_cfg.get("disable_dual_stack"):
-        score -= 28
+        score -= 22
         recommend["disable_dual_stack"] = True
         findings.append(
             {
-                "id": "nat66",
-                "title": "检测到 IPv6 软件 NAT66 500M 瓶颈风险",
+                "id": "ipv6_dualstack",
+                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "error",
-                "summary": "本机仅获取了内网 ULA IPv6（fd...）且处于双层路由，Steam 下载默认走双栈 IPv6，极易撞上路由器软件 NAT66 ~500 Mbps 硬顶。",
-                "detail": "家用路由器通常仅对 IPv4 开启硬件 NAT 加速，而 NAT66 依赖路由器 CPU 软件转发。强烈建议开启「强制仅走 IPv4 下载 (@bDisableDualStackDownloads 1)」，或点下方「IPv4 vs IPv6 测速对比」实证。",
+                "summary": "本机仅获取了内网 ULA IPv6（fd...）且处于多级路由，Steam 默认优先走双栈 IPv6，极易触发路由器软件 NAT66 转发性能瓶颈。",
+                "detail": "多数家用路由器仅对 IPv4 开启硬件 NAT 加速，而 NAT66 依靠路由器 CPU 转发。建议开启「强制仅走 IPv4 下载」或运行上方「IPv4 vs IPv6 对比测速」验证。",
             }
         )
     elif dev_cfg.get("disable_dual_stack"):
         recommend["disable_dual_stack"] = True
         findings.append(
             {
-                "id": "nat66",
-                "title": "IPv6 双栈下载防护",
+                "id": "ipv6_dualstack",
+                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "ok",
-                "summary": "已启用 @bDisableDualStackDownloads 1，Steam 下载强制走 IPv4 硬件加速路径。",
-                "detail": "不影响系统其他软件使用 IPv6；如路由器日后改为 IPv6 穿透模式，可在优化页随时取消勾选。",
+                "summary": "已启用 @bDisableDualStackDownloads 1，Steam 下载强制走 IPv4 硬件转发路径。",
+                "detail": "不影响系统其他软件的 IPv6 访问；若您的路由器和运营商 IPv6 直连性能优异，也可随时取消勾选。",
             }
         )
     else:
         findings.append(
             {
-                "id": "nat66",
-                "title": "IPv6 与路由拓扑",
+                "id": "ipv6_dualstack",
+                "title": "3. IPv6 双栈与路由器 NAT66 瓶颈",
                 "level": "warn" if net_info.get("double_nat") else "ok",
-                "summary": "未检测到 ULA NAT66 特征" + ("（但存在双层私网路由）" if net_info.get("double_nat") else ""),
-                "detail": f"内网私网跳数：{', '.join(net_info.get('private_hops') or []) or '单层'}。若仍觉得跑不满千兆，可运行 IPv4 vs IPv6 并发对比测速。",
+                "summary": "未检测到 ULA NAT66 特征" + ("（但检测到多层内网路由）" if net_info.get("double_nat") else ""),
+                "detail": f"内网私网跳点：{', '.join(net_info.get('private_hops') or []) or '单层路由'}。建议运行「IPv4 vs IPv6 对比测速」确认哪条链路更快。",
             }
         )
 
-    # 3. steam_dev.cfg concurrency check
+    # 4. steam_dev.cfg concurrency & HTTP/2
     if not dev_cfg.get("exists") or not dev_cfg.get("disable_http2") or (dev_cfg.get("max_sockets_per_host") or 0) < 12:
-        score -= 18
-        findings.append(
-            {
-                "id": "dev_cfg",
-                "title": "Steam 并发连接与 HTTP/2 策略",
-                "level": "warn",
-                "summary": "尚未配置完整的千兆并发参数（steam_dev.cfg），跨网 CDN 易受单主机连接数上限约束。",
-                "detail": "Steam 默认在 Windows 启用 HTTP/2 且单主机最大 Socket 较少，跨运营商 CDN 延迟 40~120ms 时单源容易被卡在 150~180 Mbps。",
-            }
-        )
-    else:
-        findings.append(
-            {
-                "id": "dev_cfg",
-                "title": "Steam 并发连接与 HTTP/2 策略",
-                "level": "ok",
-                "summary": f"steam_dev.cfg 已生效（单主机 Socket 上限 {dev_cfg.get('max_sockets_per_host')}，HTTP/2 已关闭）。",
-                "detail": "包含多源初始化、增速爬坡周期缩短等千兆调优参数。",
-            }
-        )
-
-    # 4. Steam bandwidth limit & proxy check
-    throttle = vdf_info.get("download_throttle_kbps")
-    proxies = net_info.get("proxy_processes") or []
-    if throttle and throttle > 0:
-        score -= 20
-        findings.append(
-            {
-                "id": "throttle",
-                "title": "Steam 客户端限速与代理",
-                "level": "error",
-                "summary": f"检测到 Steam 配置了下载限速：{throttle} KB/s。",
-                "detail": "请在 Steam 设置 -> 下载 中取消勾选「限制下载带宽」。",
-            }
-        )
-    elif net_info.get("system_proxy_enabled") or proxies:
-        score -= 8
-        p_names = ", ".join(p["name"] for p in proxies[:5])
-        findings.append(
-            {
-                "id": "throttle",
-                "title": "代理 / 加速软件状态",
-                "level": "warn",
-                "summary": f"检测到运行中的代理/加速器进程（{p_names or '系统代理开启'}），若开启 TUN/全局模式可能拖慢下载或拉走海外节点。",
-                "detail": f"系统代理：{'开启 ' + net_info.get('system_proxy_server', '') if net_info.get('system_proxy_enabled') else '关闭'}；建议直连下载大游戏或确认 Steam CDN 域名走直连规则。",
-            }
-        )
-    else:
-        findings.append(
-            {
-                "id": "throttle",
-                "title": "Steam 限速与代理检测",
-                "level": "ok",
-                "summary": "无客户端限速，系统代理关闭且无冲突代理。",
-                "detail": "WinHTTP 直连。",
-            }
-        )
-
-    # 5. NIC / Wi-Fi / TCP stack check
-    wlan = net_info.get("wlan") or {}
-    tcp_auto = net_info.get("tcp_autotuning", "")
-    nic_summary_parts = []
-    for ad in net_info.get("adapters") or []:
-        nic_summary_parts.append(f"{ad.get('Name')} ({ad.get('LinkSpeed')})")
-    if tcp_auto and tcp_auto.lower() not in ("normal", "experimental"):
         score -= 15
         findings.append(
             {
-                "id": "nic_tcp",
-                "title": "网卡与 Windows TCP 协议栈",
+                "id": "dev_cfg",
+                "title": "4. Steam 并发连接数与 HTTP/2 策略",
                 "level": "warn",
-                "summary": f"Windows TCP 接收窗口自动调谐为 {tcp_auto}（非 Normal），可能限制高带宽单连接吞吐。",
-                "detail": f"活跃网卡：{', '.join(nic_summary_parts) or '未知'}；建议以管理员运行 netsh int tcp set global autotuninglevel=normal。",
+                "summary": "尚未应用完整的并发优化参数（steam_dev.cfg），跨省或跨网 CDN 下单源吞吐易受 HTTP/2 窗口与默认 Socket 上限约束。",
+                "detail": "通过关闭 Windows HTTP/2 并放宽单主机最大并发 Socket 数（12~24），可让高速宽带充分跑满。",
             }
         )
     else:
-        wlan_note = f"；Wi-Fi 信号 {wlan.get('signal', '?')} (RSSI {wlan.get('rssi', '?')} dBm)" if wlan else ""
         findings.append(
             {
-                "id": "nic_tcp",
-                "title": "网卡与 Windows TCP 协议栈",
+                "id": "dev_cfg",
+                "title": "4. Steam 并发连接数与 HTTP/2 策略",
                 "level": "ok",
-                "summary": f"链路 {', '.join(nic_summary_parts) or '正常'}{wlan_note}，TCP Auto-Tuning: {tcp_auto or 'Normal'}。",
-                "detail": f"拥塞控制算法：{net_info.get('congestion_provider') or 'default'}；DNS：{', '.join(net_info.get('dns_servers') or [])}",
+                "summary": f"steam_dev.cfg 已生效（单主机 Socket 上限 {dev_cfg.get('max_sockets_per_host')}，HTTP/2 已关闭）。",
+                "detail": "已配置多源初始化与更快连接爬坡周期。",
             }
         )
 
-    # 6. Disk & CPU check
-    libs = hw_info.get("libraries") or []
-    has_hdd = any("HDD" in str(lib.get("media", "")).upper() for lib in libs)
-    low_space = any(lib.get("free_gb") is not None and float(lib["free_gb"]) < 30.0 for lib in libs)
-    if has_hdd or low_space:
+    # 5. Physical link speed & Wi-Fi quality
+    wlan = net_info.get("wlan") or {}
+    nic_parts = [f"{a.get('Name')} ({a.get('LinkSpeed')})" for a in (net_info.get("adapters") or [])]
+    rssi_val = int(wlan["rssi"]) if wlan.get("rssi") and str(wlan["rssi"]).lstrip("-").isdigit() else None
+    if primary_link is not None and primary_link <= 100.0:
+        score -= 22
+        findings.append(
+            {
+                "id": "link_speed",
+                "title": "5. 物理网卡协商速率与无线信号",
+                "level": "error",
+                "summary": f"检测到当前主网卡协商速率仅 {primary_link} Mbps（百兆上限），百兆以上宽带绝无可能跑满！",
+                "detail": f"活跃网卡：{', '.join(nic_parts)}。若为有线连接，请检查网线是否损坏/非超五类(Cat5e+)、路由器网口是否为百兆口或网卡双工设置；若为 Wi-Fi，请切到 5GHz/6GHz。",
+            }
+        )
+    elif wlan and ((rssi_val is not None and rssi_val < -70) or (primary_link is not None and primary_link < 400)):
         score -= 12
         findings.append(
             {
-                "id": "hardware",
-                "title": "游戏库磁盘与 CPU 解压能力",
+                "id": "link_speed",
+                "title": "5. 物理网卡协商速率与无线信号",
                 "level": "warn",
-                "summary": ("检测到游戏库位于机械硬盘 (HDD)，写入速度可能成为百兆以上瓶颈" if has_hdd else "部分游戏库磁盘剩余空间不足 30 GB") ,
-                "detail": "Steam 边下边解压对磁盘随机写与 CPU 要求高，千兆下载强烈建议将游戏库放在 NVMe SSD 上。",
+                "summary": f"当前使用无线连接（{wlan.get('ssid', 'Wi-Fi')}，信号 {wlan.get('signal', '?')} / RSSI {wlan.get('rssi', '?')} dBm），速率 {primary_link or wlan.get('rx_mbps', '?')} Mbps。",
+                "detail": "Wi-Fi 穿墙、2.4GHz 频段或信道干扰会直接导致真实吞吐腰斩，建议靠近路由器 5GHz 频段或改用千兆/2.5G 有线网线。",
+            }
+        )
+    else:
+        wlan_note = f"；Wi-Fi {wlan.get('signal', '?')} (RSSI {wlan.get('rssi', '?')} dBm)" if wlan else ""
+        findings.append(
+            {
+                "id": "link_speed",
+                "title": "5. 物理网卡协商速率与无线信号",
+                "level": "ok",
+                "summary": f"物理链路正常：{', '.join(nic_parts) or '正常'}{wlan_note}。",
+                "detail": "本地物理接入层速率充裕，非网线或信号瓶颈。",
+            }
+        )
+
+    # 6. Windows TCP stack
+    tcp_auto = net_info.get("tcp_autotuning", "")
+    rss_ok = net_info.get("rss_enabled")
+    if (tcp_auto and tcp_auto.lower() not in ("normal", "experimental")) or rss_ok is False:
+        score -= 14
+        findings.append(
+            {
+                "id": "tcp_stack",
+                "title": "6. Windows TCP 协议栈调优",
+                "level": "warn",
+                "summary": f"TCP 自动调谐={tcp_auto or '未知'}，RSS={( '开启' if rss_ok else '关闭' if rss_ok is False else '未知' )}，可能限制高带宽吞吐。",
+                "detail": "请在「实时监控 & 工具」页复制管理员命令恢复 autotuninglevel=normal 与 rss=enabled。",
+            }
+        )
+    else:
+        findings.append(
+            {
+                "id": "tcp_stack",
+                "title": "6. Windows TCP 协议栈调优",
+                "level": "ok",
+                "summary": f"Auto-Tuning: {tcp_auto or 'Normal'}，拥塞控制: {net_info.get('congestion_provider') or 'default'}，RSS 正常。",
+                "detail": "Windows 系统网络协议栈窗口与多核分发正常。",
+            }
+        )
+
+    # 7. Proxy / Accelerator / TUN
+    proxies = net_info.get("proxy_processes") or []
+    tuns = net_info.get("tun_adapters") or []
+    if net_info.get("system_proxy_enabled") or tuns or proxies:
+        score -= 8
+        names = ", ".join(p["name"] for p in proxies[:5])
+        tun_names = ", ".join(t.get("Name", "") for t in tuns[:3])
+        findings.append(
+            {
+                "id": "proxy",
+                "title": "7. 代理软件与虚拟 TUN 网卡",
+                "level": "warn",
+                "summary": f"检测到代理/加速器进程（{names or '无'}）" + (f" 及虚拟网卡（{tun_names}）" if tun_names else "") + "。",
+                "detail": "如果开启了全局代理或 TUN 模式接管 Steam 流量，下载速度会受限于代理节点带宽且可能拉取海外节点。下载大游戏建议直连或确认 Steam CDN 走直连规则。",
+            }
+        )
+    else:
+        findings.append(
+            {
+                "id": "proxy",
+                "title": "7. 代理软件与虚拟 TUN 网卡",
+                "level": "ok",
+                "summary": "未检测到开启中的系统代理、WinHTTP 代理或冲突 TUN 网卡。",
+                "detail": "Steam 流量处于直连状态。",
+            }
+        )
+
+    # 8. Download cache & chunk errors
+    chunk_fails = int(content_log.get("chunk_failures") or 0)
+    pending_dirs = int(dl_cache.get("pending_dirs") or 0)
+    if chunk_fails >= 5:
+        score -= 10
+        findings.append(
+            {
+                "id": "download_cache",
+                "title": "8. Steam 下载缓存与分块错误",
+                "level": "warn",
+                "summary": f"最近日志出现 {chunk_fails} 次分块下载超时/失败，downloading 缓存目录存在 {pending_dirs} 个未完成任务（约 {dl_cache.get('approx_mb', 0)} MB）。",
+                "detail": "可在「工具箱」清理 Steam HTTP 缓存，或在 Steam 设置 -> 下载 中清除下载缓存并切换更稳定的下载地区。",
+            }
+        )
+    else:
+        findings.append(
+            {
+                "id": "download_cache",
+                "title": "8. Steam 下载缓存与分块错误",
+                "level": "ok",
+                "summary": f"近期下载日志无异常分块重传（downloading 未完成目录 {pending_dirs} 个）。",
+                "detail": "下载分块校验与本地缓存状态健康。",
+            }
+        )
+
+    # 9. Disk media, free space %, CPU & Defender
+    libs = hw_info.get("libraries") or []
+    has_hdd = any("HDD" in str(lib.get("media", "")).upper() for lib in libs)
+    tight_disk = any(
+        (lib.get("free_gb") is not None and float(lib["free_gb"]) < 30.0)
+        or (lib.get("free_pct") is not None and float(lib["free_pct"]) < 10.0)
+        for lib in libs
+    )
+    def_rt = hw_info.get("defender_realtime")
+    if has_hdd or tight_disk:
+        score -= 14
+        findings.append(
+            {
+                "id": "disk_defender",
+                "title": "9. 游戏库磁盘、CPU 与杀毒扫描",
+                "level": "warn",
+                "summary": ("游戏库位于机械硬盘 (HDD)，边下边解压写入易达到盘体极限" if has_hdd else "部分游戏库磁盘剩余空间不足 30 GB 或低于 10%，SSD 缓存空间不足易掉速") + "。",
+                "detail": "高速下载建议安装到剩余空间充裕的 NVMe SSD；若开启了 Windows Defender 实时扫描，可在工具页复制命令将 steamapps\\downloading 加入排除项。",
             }
         )
     else:
         lib_desc = " | ".join(f"{l['drive']} ({l['media']}, 剩余 {l['free_gb']} GB)" for l in libs)
+        def_note = "Windows Defender 实时扫描开启（大游戏解压时如 CPU 吃紧可加目录排除）" if def_rt else "安全扫描正常"
         findings.append(
             {
-                "id": "hardware",
-                "title": "游戏库磁盘与 CPU 解压能力",
+                "id": "disk_defender",
+                "title": "9. 游戏库磁盘、CPU 与杀毒扫描",
                 "level": "ok",
                 "summary": f"{hw_info.get('cpu_name') or 'CPU'} ({hw_info.get('logical_cpus')} 线程) + {lib_desc or 'SSD'}。",
-                "detail": "本地硬件足以支撑千兆下载边下边解压。",
+                "detail": def_note,
             }
         )
 
-    # 7. Hosts check
+    # 10. Hosts & DNS
     steam_hosts = hosts_info.get("steam_entries") or []
     if steam_hosts:
         score -= 10
         findings.append(
             {
-                "id": "hosts",
-                "title": "系统 Hosts 劫持检查",
+                "id": "dns_hosts",
+                "title": "10. 系统 Hosts 与 DNS 解析",
                 "level": "warn",
-                "summary": f"发现 {len(steam_hosts)} 条 Steam 相关 Hosts 记录，可能将下载导向已失效或低速节点。",
+                "summary": f"发现 {len(steam_hosts)} 条 Steam 相关 Hosts 记录，可能覆盖默认 CDN 调度导致连到失效或慢速节点。",
                 "detail": "；".join(steam_hosts[:5]),
             }
         )
     else:
         findings.append(
             {
-                "id": "hosts",
-                "title": "系统 Hosts 劫持检查",
+                "id": "dns_hosts",
+                "title": "10. 系统 Hosts 与 DNS 解析",
                 "level": "ok",
-                "summary": "Hosts 文件纯净，无陈旧 Steam CDN 劫持条目。",
-                "detail": "C:\\Windows\\System32\\drivers\\etc\\hosts 未发现干扰条目。",
+                "summary": f"Hosts 文件纯净，当前系统 DNS：{', '.join(net_info.get('dns_servers') or []) or '默认'}。",
+                "detail": "可在「节点测速」页对比系统 DNS 与公共 DNS（223.5.5.5 / 119.29.29.29）的解析结果。",
             }
         )
 
@@ -617,6 +801,7 @@ def run_full_diagnostics(
         "vdf_info": vdf_info,
         "dev_cfg": dev_cfg,
         "content_log": content_log,
+        "download_cache": dl_cache,
         "network": net_info,
         "hardware": hw_info,
         "hosts": hosts_info,
@@ -659,9 +844,8 @@ def run_dualstack_benchmark(
     duration_sec: int = 4,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Compare real IPv4 vs IPv6 multi-stream download throughput to detect NAT66 caps."""
+    """Compare real IPv4 vs IPv6 multi-stream download throughput across broadband tiers."""
     target_url = BENCHMARK_URLS[0]
-    # Quick probe to ensure primary mirror responds 200
     probe = _curl_single_stream(target_url, "-4", max_sec=2)
     if probe["http_code"] != 200:
         target_url = BENCHMARK_URLS[1]
@@ -688,14 +872,17 @@ def run_dualstack_benchmark(
 
     v4_mbps = results["ipv4"]["mbps"]
     v6_mbps = results["ipv6"]["mbps"]
-    if v6_mbps <= 0.1 and v4_mbps > 50:
-        verdict = "本机或镜像站 IPv6 不可达，Steam 开启双栈下载可能导致连接超时掉速，建议强制 IPv4。"
+    if v6_mbps <= 0.1 and v4_mbps > 30:
+        verdict = "本机或镜像站 IPv6 不可达，Steam 开启双栈下载可能出现建连超时，建议启用「强制仅走 IPv4 下载」。"
         bottleneck = True
-    elif v4_mbps >= v6_mbps * 1.25 and v6_mbps <= 620.0:
-        verdict = f"实测 IPv4 ({v4_mbps} Mbps) 显著快于 IPv6 ({v6_mbps} Mbps)，强烈符合路由器 NAT66 限速特征，建议强制走 IPv4！"
+    elif v4_mbps >= 50.0 and v4_mbps >= v6_mbps * 1.25:
+        verdict = f"实测 IPv4 ({v4_mbps} Mbps) 显著快于 IPv6 ({v6_mbps} Mbps)，存在明显的 IPv6 转发或 NAT66 瓶颈，建议开启「强制仅走 IPv4 下载」！"
         bottleneck = True
+    elif v6_mbps >= 50.0 and v6_mbps >= v4_mbps * 1.25:
+        verdict = f"实测 IPv6 ({v6_mbps} Mbps) 优于 IPv4 ({v4_mbps} Mbps)，可保持双栈下载不勾选强制 IPv4。"
+        bottleneck = False
     else:
-        verdict = f"IPv4 ({v4_mbps} Mbps) 与 IPv6 ({v6_mbps} Mbps) 速率接近。"
+        verdict = f"IPv4 ({v4_mbps} Mbps) 与 IPv6 ({v6_mbps} Mbps) 速率表现相近。"
         bottleneck = False
 
     results["verdict"] = verdict

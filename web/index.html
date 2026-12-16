@@ -85,7 +85,7 @@
               </div>
               <div class="score-meta">
                 <h2 id="scanHeadline">点击右上角「一键全面体检」开始诊断</h2>
-                <p id="scanSubline">将自动排查海外锁区、路由器 IPv6 软件 NAT66 500M 墙、单主机 Socket 上限、代理冲突、磁盘介质与 Hosts 劫持。</p>
+                <p id="scanSubline">自动排查海外锁区、客户端限速、IPv6/NAT66 转发瓶颈、并发连接与 HTTP/2、百兆网线协商、TCP 协议栈、代理冲突、缓存错误、磁盘与杀毒、Hosts 劫持。</p>
                 <div class="hero-btns">
                   <button class="btn btn-primary" id="btnRunScan">开始全面体检</button>
                   <button class="btn btn-accent" id="btnJumpOptimize">按体检建议去优化 →</button>
@@ -97,25 +97,25 @@
               <div class="card-header">
                 <div>
                   <h3>IPv4 vs IPv6 并发测速对比</h3>
-                  <p class="muted">纯内存拉取双栈高速镜像（不写磁盘），专抓路由器 NAT66 500M 瓶颈</p>
+                  <p class="muted">纯内存拉取双栈高速镜像（不写磁盘），验证 IPv4 与 IPv6 实际吞吐差异</p>
                 </div>
                 <button class="btn btn-secondary btn-sm" id="btnRunBenchmark">开始对比测速</button>
               </div>
               <div class="bench-bars">
                 <div class="bench-row">
-                  <div class="bench-label"><span>IPv4 (硬件加速链路)</span><strong id="benchV4Val">--</strong></div>
+                  <div class="bench-label"><span>IPv4 并发吞吐</span><strong id="benchV4Val">--</strong></div>
                   <div class="bar-track"><div class="bar-fill bar-cyan" id="benchV4Bar" style="width: 0%"></div></div>
                 </div>
                 <div class="bench-row">
-                  <div class="bench-label"><span>IPv6 (双栈 / NAT66)</span><strong id="benchV6Val">--</strong></div>
+                  <div class="bench-label"><span>IPv6 并发吞吐</span><strong id="benchV6Val">--</strong></div>
                   <div class="bar-track"><div class="bar-fill bar-purple" id="benchV6Bar" style="width: 0%"></div></div>
                 </div>
               </div>
-              <div class="bench-verdict muted" id="benchVerdict">点击右上角按钮运行 4 秒 6 线程实测对比。</div>
+              <div class="bench-verdict muted" id="benchVerdict">点击右上角按钮运行 4 秒 6 线程实测对比，适用于百兆至多千兆宽带。</div>
             </div>
           </div>
 
-          <h3 class="section-title">7 项核心诊断明细</h3>
+          <h3 class="section-title">10 项全维度瓶颈诊断明细</h3>
           <div class="findings-grid" id="findingsGrid">
             <div class="empty-state">尚未运行体检，点击「开始全面体检」获取本机详细分析报告。</div>
           </div>
@@ -127,22 +127,28 @@
             <div class="card-header">
               <div>
                 <h3>选择优化方案预设</h3>
-                <p class="muted">点击预设即可自动填充推荐参数，支持下方微调后一键安全写入并重启 Steam</p>
+                <p class="muted">适配百兆、千兆及多千兆等不同带宽与路由器环境，支持下方微调后一键安全写入并重启 Steam</p>
               </div>
               <label class="checkbox-inline">
                 <input type="checkbox" id="chkAutoRestart" checked />
                 <span>应用后自动重启 Steam</span>
               </label>
             </div>
-            <div class="presets-grid" id="presetsGrid"></div>
+            <div class="presets-grid presets-grid-2x2" id="presetsGrid"></div>
           </div>
 
           <div class="opt-split">
             <div class="card">
-              <h3>下载地区与并发参数微调</h3>
+              <h3>下载地区、限速清理与并发微调</h3>
               <div class="form-group">
                 <label for="selRegion">Steam 下载地区（CellIDServerOverride）</label>
                 <select id="selRegion" class="input-control"></select>
+              </div>
+              <div class="form-group checkbox-row">
+                <label class="switch-label">
+                  <input type="checkbox" id="chkClearThrottle" checked />
+                  <span>同时清除 Steam 客户端隐藏/手动下载限速（<code>DownloadThrottleKbps</code>）</span>
+                </label>
               </div>
               <div class="form-group checkbox-row">
                 <label class="switch-label">
@@ -171,13 +177,13 @@
           </div>
         </section>
 
-        <!-- Tab 3: CDN Probe -->
+        <!-- Tab 3: CDN Probe & DNS Compare -->
         <section class="tab-panel" id="tab-cdn">
           <div class="card">
             <div class="card-header">
               <div>
                 <h3>国内 CDN 与周边 SteamCache 实时延迟 / TLS 握手探测</h3>
-                <p class="muted">同时检测 IPv4 与 IPv6 的 TCP 建连与 TLS 握手耗时（识别“ICMP Ping 低但 TLS 极慢”的拥塞节点）</p>
+                <p class="muted">同时检测 IPv4 与 IPv6 的 TCP 建连与 TLS 握手耗时（识别“ICMP Ping 低但 TLS 拥塞”的拥塞节点）</p>
               </div>
               <button class="btn btn-primary" id="btnRunCdnProbe">开始全节点探测</button>
             </div>
@@ -194,6 +200,26 @@
                 </thead>
                 <tbody id="cdnTableBody">
                   <tr><td colspan="5" class="empty-cell">点击「开始全节点探测」或运行一次「一键体检」即可查看实时结果。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>DNS 智能解析对比（排查跨省/跨网调度异常）</h3>
+                <p class="muted">对比当前系统 DNS 与国内主流公共 DNS 对 Steam CDN 域名的实际解析结果</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btnDnsCompare">对比 DNS 解析</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>DNS 解析器</th><th>服务器 IP</th><th>解析返回 IP 列表</th></tr>
+                </thead>
+                <tbody id="dnsTableBody">
+                  <tr><td colspan="3" class="empty-cell">点击「对比 DNS 解析」查看本地与公共 DNS 调度差异。</td></tr>
                 </tbody>
               </table>
             </div>
@@ -233,16 +259,29 @@
               <h3>实用工具箱</h3>
               <div class="tools-grid">
                 <button class="btn btn-secondary" data-tool="flush_dns">🧹 刷新系统 DNS 缓存</button>
+                <button class="btn btn-secondary" data-tool="clear_http_cache">🗑️ 清理 Steam HTTP 缓存</button>
                 <button class="btn btn-secondary" data-tool="launch_steam">▶️ 启动 Steam</button>
                 <button class="btn btn-secondary" data-tool="shutdown_steam">⏹️ 安全关闭 Steam</button>
                 <button class="btn btn-secondary" data-tool="open_steam_settings">⚙️ 打开 Steam 下载设置</button>
                 <button class="btn btn-secondary" data-tool="open_steam_console">💻 打开 Steam 控制台</button>
                 <button class="btn btn-secondary" data-tool="open_logs_dir">📂 打开 Steam 日志目录</button>
+                <button class="btn btn-secondary" data-tool="open_steam_dir">📁 打开 Steam 根目录</button>
               </div>
 
               <div class="guide-box">
-                <h4>💡 路由器 NAT66 500M 瓶颈治本提示</h4>
-                <p>如果本工具检测出你的电脑拿到了 <code>fd...</code> 内网 IPv6 且 IPv6 测速卡在 500 Mbps 左右，说明二级路由器在通过软件 NAT66 转发 IPv6。除了在本工具开启「强制仅走 IPv4 下载」外，登录二级路由器后台将 <strong>IPv6 模式从 NAT66 改为穿透/中继（Passthrough/Relay）</strong>（或光猫改桥接由主路由拨号），即可让全屋所有设备跑满千兆 IPv6。</p>
+                <h4>💡 常见硬件与系统级进阶优化指引</h4>
+                <ul class="guide-list">
+                  <li><strong>带宽单位换算</strong>：宽带兆数 ÷ 8 ≈ 理论峰值 MB/s（如 100M≈12.5 MB/s，300M≈37.5 MB/s，1000M≈125 MB/s）。</li>
+                  <li><strong>网线与无线排查</strong>：有线网口若显示仅 <code>100 Mbps</code>，请更换超五类及以上网线或检查路由器千兆口；无线请优先连接 5GHz/6GHz。</li>
+                  <li><strong>路由器 NAT66 治本</strong>：若 IPv6 测速明显慢于 IPv4，可登录二级路由器将 IPv6 从 NAT66 改为 <strong>穿透/中继（Passthrough/Relay）</strong>。</li>
+                </ul>
+                <div class="admin-cmds-wrap">
+                  <div class="admin-cmd-head">
+                    <span>Windows 管理员修复命令（按本机游戏库生成）</span>
+                    <button class="btn btn-ghost btn-sm" id="btnCopyAdminCmds">复制全部命令</button>
+                  </div>
+                  <pre class="code-box code-box-sm" id="adminCmdsBox"></pre>
+                </div>
               </div>
             </div>
           </div>

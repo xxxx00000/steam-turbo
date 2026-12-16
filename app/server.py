@@ -108,6 +108,7 @@ class AppBackend:
                 "presets": optimizer.PRESETS,
                 "convars_meta": steam_env.DEV_CFG_KEYS,
                 "backups": optimizer.list_backups(),
+                "admin_commands": optimizer.build_admin_commands(root),
             }
 
     def start_task(self, kind: str, fn: Callable[[TaskState], Any]) -> dict[str, Any]:
@@ -350,6 +351,11 @@ def create_server(
                     self._send_json(HTTPStatus.OK, data)
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/dns-compare":
+                host_arg = str(body.get("host") or "dl.steam.clngaa.com").strip() or "dl.steam.clngaa.com"
+                self._send_json(HTTPStatus.OK, diagnostics.compare_dns_resolvers(host_arg))
                 return
 
             if path == "/api/tool":
