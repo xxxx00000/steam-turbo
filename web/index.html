@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Steam 极速下载助手 · Steam Turbo</title>
+  <title>通用游戏极速下载助手 · Game &amp; Steam Turbo</title>
   <script>
     (function () {
       var saved = localStorage.getItem("app-theme") || "system";
@@ -24,14 +24,25 @@
     <!-- Left Navigation Rail -->
     <aside class="nav-rail">
       <div class="rail-brand">
-        <img src="/assets/icon.png" alt="Steam Turbo" class="brand-icon" />
+        <img src="/assets/icon.png" alt="Game &amp; Steam Turbo" class="brand-icon" />
         <div class="brand-text">
-          <div class="brand-name">Steam Turbo</div>
-          <div class="brand-sub">下载诊断与加速</div>
+          <div class="brand-name">Game Turbo</div>
+          <div class="brand-sub">全游戏下载诊断与加速</div>
         </div>
       </div>
 
       <nav class="nav-list" aria-label="主导航">
+        <div class="nav-group-label">通用游戏加速</div>
+        <button class="nav-item" data-tab="game-cdn" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+          <span class="nav-label">全游戏诊断 &amp; CDN</span>
+        </button>
+        <button class="nav-item" data-tab="patch-dl" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="nav-label">多线程补丁加速</span>
+        </button>
+
+        <div class="nav-group-label">Steam 专项</div>
         <button class="nav-item active" data-tab="scan" type="button">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
           <span class="nav-label">诊断体检</span>
@@ -327,6 +338,270 @@
           </section>
         </section>
 
+        <!-- View 5: Universal Game Monitor & CDN Hosts -->
+        <section class="tab-panel" id="tab-game-cdn">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">全游戏下载进程实时诊断</h2>
+                <p class="panel-desc">自动识别网易、米哈游 HoYoPlay、库洛、Steam、WeGame、Epic、战网、Riot 等下载进程与未知高写盘进程，定位单连接限速、跨省/跨网调度及 Wi-Fi 瓶颈。</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnScanGames" type="button">扫描当前下载进程</button>
+            </div>
+
+            <div class="kpi-strip gt-kpi-strip">
+              <div class="kpi-cell"><span>当前网卡下行</span><strong class="tabular" id="gtNetRx">--</strong></div>
+              <div class="kpi-cell"><span>链路 / Wi-Fi 速率</span><strong class="tabular" id="gtLinkSpeed">--</strong></div>
+              <div class="kpi-cell"><span>本机公网归属</span><strong id="gtMyIp">--</strong></div>
+              <div class="kpi-cell"><span>托管临时 Hosts</span><strong class="tabular" id="gtHostsCount">0 条</strong></div>
+            </div>
+
+            <div id="gtBottlenecks" class="gt-bottlenecks"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <colgroup>
+                  <col style="width: 24%;" />
+                  <col style="width: 14%;" />
+                  <col style="width: 11%;" />
+                  <col style="width: 11%;" />
+                  <col style="width: 25%;" />
+                  <col style="width: 15%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>进程 / 平台</th>
+                    <th>写入 / 占用</th>
+                    <th>公网 TCP</th>
+                    <th>UDP</th>
+                    <th>主要远端节点与归属地</th>
+                    <th>建议操作</th>
+                  </tr>
+                </thead>
+                <tbody id="gtProcsBody">
+                  <tr><td colspan="6" class="empty-cell">点击「扫描当前下载进程」检测正在更新的游戏与网络瓶颈。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">全游戏 CDN 节点优选 &amp; 临时 Hosts 绑定</h2>
+                <p class="panel-desc">对多 DNS 返回的所有候选 IP 并发测 RTT 与真实单连吞吐，一键将本省同网最优节点写入系统 <code>hosts</code>（自动备份并可随时一键还原）。</p>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-sm" id="btnClearHosts" type="button">清理临时 Hosts</button>
+              </div>
+            </div>
+
+            <div id="gtHostsBanner" class="gt-hosts-banner hidden">
+              <div class="gt-hosts-banner-info">
+                <strong>当前已生效临时 Hosts 规则</strong>
+                <span id="gtHostsSummary" class="muted"></span>
+              </div>
+              <button class="btn btn-xs" id="btnClearHostsInline" type="button">一键还原清理</button>
+            </div>
+
+            <div class="gt-form-grid">
+              <div class="form-row">
+                <label class="form-label" for="selCdnGroup">预设平台 CDN 域名组</label>
+                <select id="selCdnGroup" class="select"></select>
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="inputCdnDomains">待测 CDN 域名（每行或逗号分隔，支持自定义）</label>
+                <input id="inputCdnDomains" type="text" class="input" placeholder="例如 d90.gdl.netease.com, d90-06.gdl.netease.com" />
+              </div>
+            </div>
+            <div class="gt-form-grid gt-form-grid-url">
+              <div class="form-row">
+                <label class="form-label" for="inputCdnTestUrl">可选：真实吞吐测速直链（填入后对前 5 个低延迟节点做 2.5 秒单连测速）</label>
+                <input id="inputCdnTestUrl" type="text" class="input" placeholder="可选，例如某个游戏补丁包的 HTTPS 直链" />
+              </div>
+              <div class="form-row gt-form-btn-end">
+                <button class="btn btn-primary" id="btnProbeCdnHosts" type="button">测速并优选节点</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <colgroup>
+                  <col style="width: 19%;" />
+                  <col style="width: 24%;" />
+                  <col style="width: 12%;" />
+                  <col style="width: 15%;" />
+                  <col style="width: 14%;" />
+                  <col style="width: 16%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>候选 IP</th>
+                    <th>归属地 / 运营商</th>
+                    <th>RTT 延迟</th>
+                    <th>单连吞吐</th>
+                    <th>匹配度</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="gtCdnNodesBody">
+                  <tr><td colspan="6" class="empty-cell">选择预设域名组或输入任意游戏 CDN 域名后点击「测速并优选节点」。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- View 6: Multi-thread Patch Accelerator -->
+        <section class="tab-panel" id="tab-patch-dl">
+          <section class="panel gt-note-panel">
+            <div class="gt-note-text">
+              <strong>适用范围说明：</strong>静态直链类更新（网易《永劫无间》、米哈游 HoYoPlay、库洛《鸣潮》及任意手动补丁直链）可用多线程引擎绕开启动器单连接限速；Steam / Epic / WeGame / 战网等专有分块加密平台请使用「全游戏诊断 &amp; CDN」或「Steam 专项」。
+            </div>
+          </section>
+
+          <div class="opt-split">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">1. 获取官方补丁 / 整包直链</h2>
+                  <p class="panel-desc">自动查询官方公开更新 API，提取直链、文件大小与官方 MD5 校验值</p>
+                </div>
+              </div>
+
+              <div class="gt-form-grid">
+                <div class="form-row">
+                  <label class="form-label" for="selGameRule">选择游戏规则</label>
+                  <select id="selGameRule" class="select"></select>
+                </div>
+                <div class="form-row" id="wrapGameRegion">
+                  <label class="form-label" for="selGameRegion">服务器区服</label>
+                  <select id="selGameRegion" class="select">
+                    <option value="cn">国服 (CN)</option>
+                    <option value="global">国际服 (Global)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label class="form-label" for="inputGameInstallDir">保存 / 游戏安装目录（可选，留空自动探测或保存到「下载」目录）</label>
+                <input id="inputGameInstallDir" type="text" class="input" placeholder="例如 E:\Naraka 或 D:\Games\Genshin" />
+              </div>
+
+              <div id="wrapManualFields" class="hidden">
+                <div class="form-row">
+                  <label class="form-label" for="inputManualUrl">补丁 / 资源 HTTP(S) 直链</label>
+                  <input id="inputManualUrl" type="text" class="input" placeholder="https://example.com/patch.zip" />
+                </div>
+                <div class="gt-form-grid">
+                  <div class="form-row">
+                    <label class="form-label" for="inputManualMd5">可选 MD5 校验值</label>
+                    <input id="inputManualMd5" type="text" class="input" placeholder="32 位十六进制 MD5" />
+                  </div>
+                  <div class="form-row">
+                    <label class="form-label" for="inputManualSha256">可选 SHA256 校验值</label>
+                    <input id="inputManualSha256" type="text" class="input" placeholder="64 位十六进制 SHA256" />
+                  </div>
+                </div>
+              </div>
+
+              <p class="panel-desc gt-rule-notes" id="gtRuleNotes"></p>
+              <button class="btn btn-primary" id="btnResolveGame" type="button">获取最新直链列表</button>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">2. 下载器与线程配置</h2>
+                  <p class="panel-desc">默认使用内置零依赖多线程引擎，也支持本机已安装的任意外部下载器</p>
+                </div>
+                <button class="btn btn-xs" id="btnRefreshDownloaders" type="button">重新扫描</button>
+              </div>
+
+              <div class="form-row">
+                <label class="form-label" for="selDownloader">选择下载器</label>
+                <select id="selDownloader" class="select"></select>
+              </div>
+              <p class="panel-desc gt-rule-notes" id="gtDownloaderNotes"></p>
+
+              <div class="gt-form-grid">
+                <div class="form-row">
+                  <label class="form-label" for="inputDlThreads">并发线程数 (4–32)</label>
+                  <input id="inputDlThreads" type="number" class="input tabular" min="1" max="32" value="16" />
+                </div>
+                <div class="form-row">
+                  <label class="form-label" for="inputPinnedIp">直连指定 CDN IP（内置引擎可选，免改 Hosts）</label>
+                  <input id="inputPinnedIp" type="text" class="input tabular" placeholder="如 112.95.12.97" />
+                </div>
+              </div>
+
+              <details class="gt-details">
+                <summary>配置自定义外部下载器命令行模板</summary>
+                <div class="gt-details-body">
+                  <div class="form-row">
+                    <label class="form-label" for="inputCustomName">显示名称</label>
+                    <input id="inputCustomName" type="text" class="input" placeholder="例如 MyAria2 / CustomDownloader" />
+                  </div>
+                  <div class="form-row">
+                    <label class="form-label" for="inputCustomExe">可执行文件路径 (.exe)</label>
+                    <input id="inputCustomExe" type="text" class="input" placeholder="例如 C:\Tools\aria2c.exe" />
+                  </div>
+                  <div class="form-row">
+                    <label class="form-label" for="inputCustomTpl">参数模板（占位符：{url} {dir} {filename} {threads}）</label>
+                    <input id="inputCustomTpl" type="text" class="input" placeholder='-x {threads} -d "{dir}" -o "{filename}" "{url}"' />
+                  </div>
+                  <button class="btn btn-sm" id="btnSaveCustomDl" type="button">保存自定义配置</button>
+                </div>
+              </details>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">解析结果（直链与官方校验值）</h2>
+                <p class="panel-desc" id="gtResolvedMeta">选择游戏并点击「获取最新直链列表」后在此展示</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <colgroup>
+                  <col style="width: 26%;" />
+                  <col style="width: 11%;" />
+                  <col style="width: 11%;" />
+                  <col style="width: 25%;" />
+                  <col style="width: 27%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>资源名称</th>
+                    <th>类型</th>
+                    <th>大小</th>
+                    <th>官方校验值 (MD5)</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="gtPackagesBody">
+                  <tr><td colspan="5" class="empty-cell">暂无解析结果。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">内置多线程下载队列</h2>
+                <p class="panel-desc">自动分块并发下载、滑动窗口测速并在完成后执行 MD5/SHA256 原子校验落盘</p>
+              </div>
+              <button class="btn btn-xs" id="btnRefreshBuiltinDl" type="button">刷新状态</button>
+            </div>
+            <div id="gtDlQueue" class="gt-dl-queue">
+              <div class="empty-state">当前没有内置下载任务。</div>
+            </div>
+          </section>
+        </section>
+
         <!-- View 4: Live Monitor & Tools -->
         <section class="tab-panel" id="tab-monitor">
           <section class="panel kpi-strip-panel">
@@ -434,5 +709,6 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="/web/app.js"></script>
+  <script src="/web/game_turbo.js"></script>
 </body>
 </html>

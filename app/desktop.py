@@ -10,8 +10,8 @@ import webbrowser
 from app.server import AppBackend, create_server
 from core import paths
 
-APP_TITLE = "Steam 极速下载助手 · Steam Turbo"
-APP_USER_MODEL_ID = "SteamTurbo.Desktop.App"
+APP_TITLE = "通用游戏极速下载助手 · Game & Steam Turbo"
+APP_USER_MODEL_ID = "GameSteamTurbo.Desktop.App"
 
 
 def _set_windows_app_id() -> None:

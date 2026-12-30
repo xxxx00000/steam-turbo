@@ -11,6 +11,8 @@ const SVG_ICONS = {
 };
 
 const TAB_TITLES = {
+  "game-cdn": "全游戏诊断 & CDN 优选",
+  "patch-dl": "多线程补丁加速",
   scan: "诊断体检",
   optimize: "下载优化",
   cdn: "节点与 DNS",
@@ -138,6 +140,9 @@ function switchTab(tabName) {
   document.getElementById("viewTitle").textContent = TAB_TITLES[tabName] || "Steam Turbo";
   if (tabName === "monitor") {
     refreshMonitor();
+  }
+  if (tabName === "patch-dl" && window.refreshBuiltinDownloads) {
+    window.refreshBuiltinDownloads();
   }
 }
 

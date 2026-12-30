@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from core import diagnostics, optimizer, paths, steam_env
+from core import cdn_hosts, diagnostics, downloaders, game_catalog, game_monitor, optimizer, paths, steam_env
 
 
 @dataclass
@@ -57,25 +57,60 @@ class AppBackend:
         paths.ensure_runtime_dirs()
         self._lock = threading.RLock()
         self._tasks: dict[str, TaskState] = {}
+        self.dl_manager = downloaders.BuiltinDownloadManager()
         self._steam_override = steam_root_override or self._load_saved_steam_root()
         self._steam_root: Path | None = steam_env.detect_steam_root(self._steam_override)
 
-    def _load_saved_steam_root(self) -> str | None:
+    def load_settings(self) -> dict[str, Any]:
         sf = paths.settings_file()
         if sf.is_file():
             try:
                 data = json.loads(sf.read_text(encoding="utf-8"))
-                return data.get("steam_root")
+                return data if isinstance(data, dict) else {}
             except Exception:
-                return None
-        return None
+                return {}
+        return {}
+
+    def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            paths.ensure_runtime_dirs()
+            data = self.load_settings()
+            data.update(patch)
+            paths.settings_file().write_text(
+                json.dumps(data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            return data
+
+    def _load_saved_steam_root(self) -> str | None:
+        return self.load_settings().get("steam_root")
 
     def _save_steam_root(self, root_str: str) -> None:
-        paths.ensure_runtime_dirs()
-        paths.settings_file().write_text(
-            json.dumps({"steam_root": root_str}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        self.update_settings({"steam_root": root_str})
+
+    def get_custom_downloader(self) -> dict[str, Any]:
+        cfg = self.load_settings().get("custom_downloader")
+        return cfg if isinstance(cfg, dict) else {}
+
+    def set_custom_downloader(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        clean = {
+            "name": str(cfg.get("name") or "自定义下载器").strip()[:60],
+            "exe_path": str(cfg.get("exe_path") or "").strip(),
+            "args_template": str(cfg.get("args_template") or '-x {threads} -d "{dir}" -o "{filename}" "{url}"').strip(),
+        }
+        self.update_settings({"custom_downloader": clean})
+        return clean
+
+    def games_catalog_payload(self) -> dict[str, Any]:
+        custom_cfg = self.get_custom_downloader()
+        return {
+            "games": game_catalog.SUPPORTED_GAMES,
+            "cdn_groups": cdn_hosts.PRESET_CDN_GROUPS,
+            "downloaders": downloaders.detect_downloaders(custom_cfg),
+            "custom_downloader": custom_cfg,
+            "hosts_status": cdn_hosts.get_hosts_status(),
+            "builtin_downloads": self.dl_manager.list_all(),
+        }
 
     @property
     def steam_root(self) -> Path | None:
@@ -224,6 +259,26 @@ def create_server(
             if path == "/api/monitor":
                 self._send_json(HTTPStatus.OK, diagnostics.get_live_monitor(backend.steam_root))
                 return
+            if path == "/api/games/catalog":
+                self._send_json(HTTPStatus.OK, backend.games_catalog_payload())
+                return
+            if path == "/api/downloaders":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"downloaders": downloaders.detect_downloaders(backend.get_custom_downloader())},
+                )
+                return
+            if path == "/api/builtin-download/list":
+                self._send_json(HTTPStatus.OK, {"downloads": backend.dl_manager.list_all()})
+                return
+            if path.startswith("/api/builtin-download/"):
+                did = path[len("/api/builtin-download/") :]
+                item = backend.dl_manager.get(did)
+                if not item:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Download not found"})
+                    return
+                self._send_json(HTTPStatus.OK, item)
+                return
             if path.startswith("/api/task/"):
                 tid = path[len("/api/task/") :]
                 task = backend.get_task(tid)
@@ -362,6 +417,131 @@ def create_server(
                 action = str(body.get("action", ""))
                 res = optimizer.run_tool_action(action, backend.steam_root)
                 self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/games/monitor":
+                sample_sec = float(body.get("sample_sec") or 1.5)
+
+                def _run(task: TaskState) -> Any:
+                    task.progress_done = 1
+                    task.progress_total = 2
+                    task.append_log("正在采样运行中的游戏进程、写盘速率与公网连接...")
+                    res = game_monitor.scan_active_game_downloads(sample_sec=sample_sec)
+                    task.progress_done = 2
+                    task.append_log("全游戏下载诊断完成。")
+                    return res
+
+                self._send_json(HTTPStatus.OK, backend.start_task("game_monitor", _run))
+                return
+
+            if path == "/api/games/resolve":
+                game_id = str(body.get("game_id") or "").strip()
+                region = str(body.get("region") or "cn").strip()
+                install_dir = str(body.get("install_dir") or "").strip()
+                manual_url = str(body.get("manual_url") or "").strip()
+                manual_md5 = str(body.get("manual_md5") or "").strip()
+                manual_sha256 = str(body.get("manual_sha256") or "").strip()
+
+                def _run(task: TaskState) -> Any:
+                    task.progress_done = 1
+                    task.progress_total = 2
+                    task.append_log("正在获取官方更新清单与直链...")
+                    res = game_catalog.resolve_game_packages(
+                        game_id,
+                        region=region,
+                        install_dir=install_dir,
+                        manual_url=manual_url,
+                        manual_md5=manual_md5,
+                        manual_sha256=manual_sha256,
+                    )
+                    task.progress_done = 2
+                    task.append_log(f"已解析 {len(res.get('packages') or [])} 个资源项。")
+                    return res
+
+                self._send_json(HTTPStatus.OK, backend.start_task("game_resolve", _run))
+                return
+
+            if path == "/api/cdn-hosts/probe":
+                raw_domains = body.get("domains") or []
+                if isinstance(raw_domains, str):
+                    domains = [d.strip() for d in raw_domains.replace(",", "\n").splitlines() if d.strip()]
+                else:
+                    domains = [str(d).strip() for d in raw_domains if str(d).strip()]
+                test_url = str(body.get("test_url") or "").strip()
+
+                def _run(task: TaskState) -> Any:
+                    def _cb(done: int, total: int, msg: str) -> None:
+                        task.progress_done = done
+                        task.progress_total = total
+                        task.append_log(msg)
+
+                    return cdn_hosts.probe_cdn_domain(domains, test_url=test_url, progress_cb=_cb)
+
+                self._send_json(HTTPStatus.OK, backend.start_task("cdn_hosts_probe", _run))
+                return
+
+            if path == "/api/cdn-hosts/apply":
+                raw_entries = body.get("entries") or []
+                try:
+                    pairs = [(str(e.get("ip", "")), str(e.get("host", ""))) for e in raw_entries if isinstance(e, dict)]
+                    res = cdn_hosts.write_managed_hosts(pairs)
+                    self._send_json(HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/cdn-hosts/clear":
+                res = cdn_hosts.clear_managed_hosts()
+                self._send_json(HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST, res)
+                return
+
+            if path == "/api/downloaders/custom":
+                saved = backend.set_custom_downloader(body)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "custom_downloader": saved,
+                        "downloaders": downloaders.detect_downloaders(saved),
+                    },
+                )
+                return
+
+            if path == "/api/downloaders/dispatch":
+                try:
+                    res = downloaders.dispatch_to_external_downloader(
+                        str(body.get("downloader_id") or ""),
+                        url=str(body.get("url") or "").strip(),
+                        save_dir=str(body.get("save_dir") or "").strip(),
+                        filename=str(body.get("filename") or "").strip(),
+                        threads=int(body.get("threads") or 16),
+                        custom_config=backend.get_custom_downloader(),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/builtin-download/start":
+                try:
+                    task_obj = backend.dl_manager.start(
+                        url=str(body.get("url") or "").strip(),
+                        save_dir=str(body.get("save_dir") or "").strip(),
+                        filename=str(body.get("filename") or "").strip(),
+                        threads=int(body.get("threads") or 16),
+                        expected_md5=str(body.get("md5") or "").strip(),
+                        expected_sha256=str(body.get("sha256") or "").strip(),
+                        pinned_ip=str(body.get("pinned_ip") or "").strip(),
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "download": task_obj.to_dict()})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/builtin-download/cancel":
+                did = str(body.get("id") or "").strip()
+                ok = backend.dl_manager.cancel(did)
+                self._send_json(HTTPStatus.OK, {"ok": ok})
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown POST endpoint"})

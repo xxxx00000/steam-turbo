@@ -1,56 +1,70 @@
-# Steam 极速下载助手 (Steam Turbo)
+# 通用游戏极速下载助手 · Game & Steam Turbo (v2.0)
 
-一款面向 Steam 玩家的轻量化 Windows 桌面诊断与加速工具，采用 **Neutral Studio 浅色 / 深色双主题桌面界面**（自动跟随 Windows 系统主题并支持一键切换），专门解决 **各类宽带（百兆 / 千兆 / 多千兆）下 Steam 下载跑不满带宽**、**速度被异常限高**、**节点调度缓慢** 与 **下载后半段掉速** 等问题。
+一款面向 PC 玩家的轻量化 Windows 桌面诊断与下载加速工具（原 **Steam 极速下载助手 / Steam Turbo** 全面升级版），采用 **Neutral Studio 浅色 / 深色双主题桌面界面**（自动跟随 Windows 系统主题并支持一键切换）。
 
-> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、本地服务、双主题现代桌面前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
+本项目现已覆盖 **「Steam 专项协议调优」「全游戏下载诊断 & CDN 优选」「多线程补丁加速（内置引擎 + 泛用外部下载器适配）」** 三大核心能力，专门解决百兆 / 千兆 / 多千兆宽带下 **各类游戏下载跑不满带宽**、**单连接限速**、**跨省/跨网 CDN 调度** 与 **IPv6/NAT66 瓶颈** 等问题。
+
+> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、内置多线程分块引擎、本地服务、双主题桌面前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
 
 ---
 
-## 为什么 Steam 常常跑不满带宽？（常见瓶颈速查表）
+## 技术边界与适用范围（诚实说明）
 
-| 常见原因 | 症状表现 | 本软件如何排查与解决 |
+不同游戏平台的下载协议机制不同，本软件按实际可行性分层加速：
+
+| 能力层 | 适用范围 | 实际提速原理 |
 | :--- | :--- | :--- |
-| **1. 下载地区锁在海外或跨区** | 下载总速度偏低，或尾包经常卡死在几百 KB/s，日志里大量出现海外 `SteamCache` | 解析 `config.vdf` 与 `content_log.txt`，一键切换至「自动检测 (`0`)」或北京/上海/成都/广州等低延迟节点 |
-| **2. IPv6 跨网路由或路由器软件 NAT66 瓶颈** | 下载速度在某条明显偏低的上限处拉成水平直线，浏览器跑得快唯独 Steam 慢（Steam 内置双栈客户端会主动抢走 IPv6） | 自动检测内网 ULA IPv6（`fd...`）与多层路由拓扑，并提供 **IPv4 vs IPv6 并发测速对比**；一键写入 `@bDisableDualStackDownloads 1` 强制走 IPv4 |
-| **3. HTTP/2 流控与单主机并发上限** | 跨省/跨网 CDN 延迟稍高时，带宽始终只能跑一半左右 | 生成 `steam_dev.cfg` 关闭 Windows HTTP/2（`@nClientDownloadEnableHTTP2PlatformWindows 0`），放宽 `@cCSClientMaxNumSocketsPerHost` 并缩短爬坡周期 |
-| **4. 误触 Steam 客户端限速 / 单位误读** | 下载速度被死死锁在固定数值，或误以为 `MB/s` 等同于运营商宣传的 `Mbps` | 自动扫描 `config.vdf`、`localconfig.vdf` 与注册表中的 `DownloadThrottleKbps`，支持一键清除并标注单位换算 |
-| **5. 节点 Ping 低但 TLS 握手拥塞** | 选择香港/日本等周边节点时 ICMP 延迟很低，实际下载却极慢或频繁超时 | 节点探测面板同时测量 **TCP 建连耗时** 与 **TLS 握手耗时**，直接标出“TLS 拥塞”节点 |
-| **6. 物理网线降速百兆 / Wi-Fi 信号差** | 宽带在百兆以上，但所有软件下载最高都卡在 ~11 MB/s（`100 Mbps`）或大幅波动 | 自动读取物理网卡协商速率与 Wi-Fi RSSI 信号强度，及时预警百兆网线/端口或 2.4GHz 瓶颈 |
-| **7. Windows TCP 协议栈异常** | `Auto-Tuning` 被第三方优化工具关闭或限制，导致高延迟下吞吐骤降 | 读取 `Get-NetTCPSetting` 与 `RSS` 状态，提供一键复制的管理员修复命令 |
-| **8. 代理 / 加速器 / TUN 虚拟网卡劫持** | 下载流量误走了全局代理或虚拟网卡，速度受限于代理节点出口 | 检测运行中的代理/加速器进程、系统代理、WinHTTP 代理与虚拟 TUN 网卡 |
-| **9. 磁盘写入（HDD / SSD 满盘）与杀毒扫描** | 下载曲线呈锯齿状频繁掉 0，任务管理器磁盘或 CPU 占满 | 检查游戏库所在硬盘介质（NVMe/SSD/HDD）、剩余空间比例、CPU 线程数与 Windows Defender 实时扫描，并生成排除目录命令 |
-| **10. 陈旧 Hosts 劫持或本地 DNS 调度不佳** | 无法连接下载服务器，或本地 DNS 将 CDN 解析到跨网/远距离 IP | 扫描系统 `hosts` 残留 Steam 条目，并提供本地 DNS 与阿里/腾讯/114 公共 DNS 的解析结果对比 |
+| **1. 全游戏下载诊断 & CDN 优选** | **所有游戏/平台通用**（Steam、网易官服、米哈游 HoYoPlay、库洛鸣潮、WeGame、Epic、战网、EA、Riot、Ubisoft 及未知高写盘进程） | 实时采样活跃进程、写入速率、公网 TCP/UDP 连接数、远端 IP 归属地与 Wi-Fi 协商速率；对 CDN 域名多 DNS 并发解析测 RTT/真实吞吐，一键临时绑定本省同网最优节点到系统 `hosts`（自动备份、一键还原） |
+| **2. 多线程补丁直链加速** | **明文静态直链类更新器**（内置网易《永劫无间》官服、米哈游《原神》《崩坏：星穹铁道》《绝区零》、库洛《鸣潮》CN/Global + **任意手动 HTTP/HTTPS 直链**） | 绕开启动器单连接/慢 P2P 瓶颈，自动提取官方补丁直链与 MD5，交给**内置原生多线程 Range 分块引擎**（4–32 线程 + 可选直连指定 CDN IP + 自动 MD5/SHA256 校验）或**泛用外部下载器**满速拉取 |
+| **3. Steam 专项协议调优** | **Steam**（专有加密 Depot 分块协议，不支持外部下载器接管） | 保留全部 Steam 专项能力：`config.vdf` 下载地区与限速清理、`steam_dev.cfg` 强制 IPv4 / 关 HTTP/2 / 放宽单源 Socket、10 项体检、IPv4 vs IPv6 并发测速与无损回滚 |
+
+> 注：Epic / 战网 / WeGame / EA / Riot 这类专有加密分块平台无法直接把补丁包丢给外部下载器，但依然可以使用第 1 层的 **进程瓶颈诊断 + CDN 节点优选 + 临时 Hosts 绑定 + 网卡/Wi-Fi 体检**。
 
 ---
 
-## 核心功能
+## 核心功能一览
 
-### 1. 一键 10 项全维度体检
-- 自动定位本机 Steam 安装目录（支持手动更改），读取 `config.vdf`、`localconfig.vdf`、`steam_dev.cfg`、`libraryfolders.vdf` 与最新会话的 `content_log.txt`。
-- 自动输出健康评分与 10 项诊断明细，点击「按体检建议去优化」可将推荐配置直接预填到优化页。
-- 内置 **IPv4 vs IPv6 多线程并发测速对比**（纯内存拉取双栈高速镜像不写盘），直观验证哪条协议链路更快。
+### 1. 全游戏诊断 & CDN 节点优选（v2.0 新增）
+- **活跃下载进程实时嗅探**：自动识别常见游戏启动器/更新器及任意高写盘（≥ 1 MB/s）进程，展示公网 TCP 连接数、UDP 端点数、CPU/内存开销、远端 IP 归属地与运营商。
+- **自动瓶颈判定**：
+  - 单连接限速预警（公网 TCP 仅 1 条且速率偏低）
+  - 跨省 / 跨运营商 CDN 调度识别
+  - P2P / UDP 单核与内存高开销提醒
+  - Wi-Fi 80MHz（`1.2 Gbps`）物理上限提示
+- **通用 CDN 多 IP 测速 & 安全临时 Hosts**：
+  - 并发向系统 DNS、`223.5.5.5`、`119.29.29.29` 解析收集候选节点，测 TCP 443 握手 RTT 并支持填入测试直链进行 2.5 秒真实单连吞吐对比。
+  - 通过独立 `# game-turbo-cdn start/end` 区块安全写入系统 `hosts`（首次自动备份 `hosts.bak`，不破坏用户原有条目，兼容识别并清理旧版临时区块），支持 **一键还原清理** 与 **UAC 提权提示**。
 
-### 2. 4 套通用预设 + 自定义微调 + 无损回滚
-- **高速宽带满速（推荐，500M~2500M+）**：强制走 IPv4、关闭 HTTP/2、单主机 Socket 放宽至 `24`、缩短爬坡评估周期并清除隐藏限速。
-- **标准宽带稳健（100M~500M / 常规路由）**：关闭 HTTP/2 与适度放宽并发至 `12`，保留双栈支持，兼容老旧光猫与常规路由器。
-- **仅修复地区与双栈（最小改动）**：仅调整地区、强制走 IPv4 与清除限速，不改并发连接数。
-- **还原 Steam 原厂默认**：移除 `CellIDServerOverride` 与 `steam_dev.cfg`。
-- **安全防覆写机制**：写入前自动在 `backups/` 生成带时间戳的配置快照，并先优雅关闭 Steam（避免客户端退出时从内存覆写 `config.vdf`），支持一键无损回滚。
+### 2. 多线程补丁加速（v2.0 新增）
+- **首批内置官方直链规则库**（全部使用官方免鉴权公开 API）：
+  - **网易《永劫无间》官服**（自动探测本地目录与版本，解析最新增量 `.yjwjp` 与官方 MD5）
+  - **米哈游 HoYoPlay**（《原神》《崩坏：星穹铁道》《绝区零》，支持国服 / 国际服整包分卷与增量补丁）
+  - **库洛《鸣潮》**（支持国服 `G152` / 国际服 `G153`，展示多 CDN 源与最新资源/补丁索引）
+  - **通用手动直链模式**（自动 `HEAD` / `Range` 探测大小、断点支持与文件名，支持可选 MD5/SHA256）
+- **内置零依赖多线程引擎**：
+  - 纯 Python 标准库 `http.client` + `ssl` + `ThreadPoolExecutor` 实现 HTTP `Range` 并发分块（4–32 线程）。
+  - **支持直连指定最优 CDN IP**（TLS SNI 透传，免改系统 `hosts`）。
+  - Windows 下每线程独立句柄写入互不重叠字节区间，零拷贝落盘并在完成后自动执行 MD5/SHA256 校验，通过后原子重命名。
+- **泛用外部多线程下载器适配器**（自动检测本机已安装客户端）：
+  - `aria2c`（CLI 参数自动派发）
+  - `Internet Download Manager (IDM)`（自动传入 URL / 目录 / 文件名）
+  - `Motrix`（自动检测 `127.0.0.1:16800` JSON-RPC 静默添加任务）
+  - `Ghost-Downloader-3` / `Neat Download Manager (NDM)` / `AB Download Manager`（自动唤起 GUI、复制直链到剪贴板并打开目标目录）
+  - `Free Download Manager (FDM)`
+  - **自定义命令行模板**（支持 `{url}` `{dir}` `{filename}` `{threads}` 占位符，安全参数列表 `shell=False` 调用，杜绝命令注入）
 
-### 3. 节点 TCP/TLS 探测与 DNS 对比
-- 并发测试国内 CDN、蒸汽平台 CDN 与周边 SteamCache 的 IPv4/IPv6 TCP 与 TLS 握手耗时。
-- 内置 **DNS 智能解析对比**，一键核对系统默认 DNS 与 `223.5.5.5` / `119.29.29.29` / `114.114.114.114` 的 CDN 调度差异。
-
-### 4. 实时监控 & 系统工具箱
-- 每 3 秒自动刷新 `steam.exe` 当前活跃的外部 TCP 连接（区分 IPv4 / IPv6 与 Socket 数量）与 `content_log.txt` 节点吞吐。
-- 内置一键刷新 DNS 缓存、清理 Steam HTTP 缓存、启停 Steam、直达 Steam 下载设置/控制台，以及按本机游戏库自动生成的 Windows Defender 排除目录与 TCP 恢复命令。
+### 3. Steam 专项诊断与优化（完整保留）
+- **一键 10 项全维度体检**：检测下载地区调度、隐藏限速、IPv6/NAT66、并发与 HTTP/2、物理协商速率、TCP Auto-Tuning/RSS、代理/TUN 冲突、日志错误、磁盘介质/杀毒扫描与 Hosts 残留。
+- **IPv4 vs IPv6 双栈并发测速对比**（纯内存测速不写盘）。
+- **4 套通用预设 + 参数微调 + 自动备份与无损回滚**。
+- **Steam CDN TCP/TLS 握手探测、DNS 对比与实时 Socket 监控工具箱**。
 
 ---
 
 ## 快速开始
 
 ### 方式一：直接运行独立 EXE（推荐）
-从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `SteamTurbo-v*-win64.exe`（或自行打包），放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
+从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.0.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
 
 ### 方式二：从源码运行（Windows + Python 3.10+）
 
@@ -59,14 +73,21 @@ pip install -r requirements.txt
 python run.py
 ```
 
-或直接双击 `启动.bat`。也支持以下命令行参数：
+或直接双击 `启动.bat`。也支持命令行参数：
 
 ```powershell
 # 在默认浏览器中打开界面（不启动独立 WebView2 窗口）
 python run.py --browser
 
-# 只读运行 10 项全维度下载体检并输出 JSON 报告后退出
+# 只读运行 10 项 Steam 下载体检并输出 JSON 报告后退出
 python run.py --check-scan
+```
+
+### 运行单元测试
+
+```powershell
+pip install pytest
+python -m pytest -v
 ```
 
 ### 自行打包单文件 EXE
@@ -86,22 +107,38 @@ powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
 steam-turbo/
 ├── core/
 │   ├── paths.py            # 运行目录与 PyInstaller 打包资源路径定位
-│   ├── steam_env.py        # Steam 目录定位、config.vdf/localconfig/steam_dev.cfg/日志解析与进程管理
-│   ├── diagnostics.py      # 10 项全维度诊断引擎、IPv4/IPv6 并发测速、CDN TCP/TLS 探测与 DNS 对比
-│   └── optimizer.py        # 4 套通用预设、时间戳备份快照、安全写入与无损回滚、工具箱
+│   ├── game_monitor.py     # 全游戏活跃下载进程监控、远端 IP 归属与自动瓶颈判定
+│   ├── cdn_hosts.py        # 通用游戏 CDN 多 IP 测速与安全临时 hosts 托管（含 UAC 提权）
+│   ├── game_catalog.py     # 游戏补丁直链规则库（永劫无间 / HoYoPlay / 鸣潮 / 手动直链）
+│   ├── downloaders.py      # 内置原生多线程 Range 分块引擎 + 泛用外部下载器适配器
+│   ├── steam_env.py        # Steam 配置、日志解析与进程管理
+│   ├── diagnostics.py      # Steam 10 项体检、双栈并发测速、TCP/TLS 探测与 DNS 对比
+│   └── optimizer.py        # Steam 4 套预设、备份快照、无损回滚与维护工具箱
 ├── app/
-│   ├── server.py           # 本地回环 REST API（含会话 Token 鉴权与异步任务队列）
+│   ├── server.py           # 本地回环 REST API（会话 Token 鉴权、异步任务队列）
 │   └── desktop.py          # pywebview (Edge WebView2) 独立桌面窗口与浏览器回退
-├── web/                    # Neutral Studio 浅色/深色双主题桌面前端（原生 HTML/CSS/JS + 单色矢量 SVG）
+├── web/
+│   ├── index.html          # 分组导航与三大核心模块界面
+│   ├── styles.css          # Neutral Studio 浅色/深色双主题设计系统
+│   ├── app.js              # Steam 专项前端逻辑与主题/任务调度
+│   └── game_turbo.js       # 通用游戏诊断、CDN Hosts 与多线程下载器前端逻辑
 ├── assets/                 # 软件图标（icon.png / icon.ico）
-├── tests/                  # pytest 单元测试与本地 API 集成测试
-├── run.py                  # 主程序入口（支持 --browser / --check-scan）
-├── run.pyw                 # 无控制台启动入口
+├── tests/                  # pytest 单元测试与本地环回 Range 下载端到端测试
+├── run.py / run.pyw        # 主程序与无控制台启动入口
 ├── build_exe.ps1           # PyInstaller 单文件打包脚本
-├── requirements.txt        # Python 依赖列表
+├── requirements.txt        # Python 依赖（仅 pywebview>=5.0，核心引擎零新增依赖）
 ├── LICENSE                 # MIT 开源许可协议
 └── README.md               # 项目说明文档
 ```
+
+---
+
+## 安全与隐私说明
+
+- 所有核心引擎均基于 **Python 标准库** 实现，除桌面壳 `pywebview` 外零新增第三方依赖。
+- 外部下载器全部采用 **参数列表 `shell=False` 调用**，并对域名、IPv4 与文件名做严格校验，防止命令注入与路径穿越。
+- 不读取、不保存、不上传任何游戏或 Steam 账号密码与登录令牌。
+- 写入 `hosts` 或 Steam 配置前均自动备份，且**绝不强制终止正在下载中的第三方游戏更新器**（避免损坏进行中的断点 `.tmp` 文件）。
 
 ---
 
@@ -109,10 +146,6 @@ steam-turbo/
 
 - **[pywebview](https://github.com/r0x0r/pywebview)**（BSD-3-Clause）：调用 Windows 系统自带 Edge WebView2 呈现轻量化独立桌面窗口。
 
----
+## 许可协议
 
-## 免责声明与许可协议
-
-- 本项目完全由 **Google Gemini** 生成。
-- 本项目采用 **MIT License** 开源，详见 [LICENSE](./LICENSE)。
-- 所有配置均只读或写入本机 Steam 配置文件（`config/config.vdf` 与 `steam_dev.cfg`），**不读取、不保存、不上传任何 Steam 账号密码或登录令牌**；每次写入前都会自动备份至 `backups/`，支持随时还原。
+本项目采用 **MIT License** 开源，详见 [LICENSE](./LICENSE)。
