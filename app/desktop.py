@@ -54,7 +54,7 @@ def launch(*, browser_only: bool = False, port: int = 0) -> int:
         try:
             import webview
 
-            bg_color = "#f4f2ee" if _is_windows_light_theme() else "#111110"
+            bg_color = "#f2f2f7" if _is_windows_light_theme() else "#000000"
             webview.create_window(
                 APP_TITLE,
                 url=url,

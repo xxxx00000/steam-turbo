@@ -1,0 +1,270 @@
+/* Style 3: Nothing Industrial Design System v3.0
+ * Pure OLED Black (#000000) / Technical Manual Paper (#F5F5F5), ZERO shadows, ZERO blur, ZERO gradients.
+ * Dot-matrix display accent (Doto), Space Grotesk body, Space Mono ALL CAPS instrument labels,
+ * restrained Signal Red (#D71921), segmented mechanical meter, inline status strip (no floating toasts).
+ */
+
+[data-ui-style="nothing"] {
+  --font-display: "Doto", "Space Mono", "Cascadia Mono", Consolas, monospace;
+  --font-body: "Space Grotesk", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "Space Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  --rail-width: 220px;
+  --nav-h: 36px;
+  --btn-h: 32px;
+  --input-h: 34px;
+  --seg-h: 26px;
+
+  --r-outer: 8px;
+  --r-inner: 4px;
+  --r-nav: 4px;
+  --r-btn: 4px;
+  --r-input: 4px;
+  --r-seg-outer: 4px;
+  --r-seg-inner: 2px;
+  --r-meter: 0px;
+  --r-pill: 999px;
+  --meter-h: 10px;
+  --pane-gap: 18px;
+  --surface-pad: 18px 20px;
+
+  --sw-w: 40px;
+  --sw-h: 20px;
+  --sw-pad: 3px;
+  --sw-knob: 12px;
+  --sw-shift: 20px;
+
+  --signal-red: #D71921;
+}
+
+[data-ui-style="nothing"][data-theme="light"] {
+  color-scheme: light;
+  --canvas-bg: #F5F5F5;
+  --stage-bg: #F5F5F5;
+  --rail-bg: #F5F5F5;
+  --topbar-bg: #F5F5F5;
+  --surface-bg: #FFFFFF;
+  --recessed-bg: #F0F0F0;
+  --hover-bg: #E8E8E8;
+  --rail-border: 1px solid #CCCCCC;
+
+  --fg-1: #000000;
+  --fg-2: #404040;
+  --fg-3: #666666;
+  --placeholder-fg: #666666;
+
+  --line-1: #E0E0E0;
+  --line-strong: #CCCCCC;
+  --input-border: #999999;
+  --input-bg: #FFFFFF;
+  --select-opt-bg: #FFFFFF;
+
+  --accent: #D71921;
+  --accent-fg-text: #B91C1C;
+  --accent-soft: rgba(215, 25, 33, 0.1);
+  --accent-border: #D71921;
+  --focus-ring: #D71921;
+
+  --btn-bg: #FFFFFF;
+  --btn-fg: #000000;
+  --btn-border: #1A1A1A;
+  --btn-hover-bg: #EAEAEA;
+  --btn-primary-bg: #000000;
+  --btn-primary-hover: #262626;
+  --btn-primary-fg: #FFFFFF;
+
+  --ok-fg: #1F6E33;
+  --ok-bg: #FFFFFF;
+  --ok-border: #4A9E5C;
+  --ok-dot: #4A9E5C;
+
+  --warn-fg: #8C640F;
+  --warn-bg: #FFFFFF;
+  --warn-border: #D4A843;
+
+  --bad-fg: #D71921;
+  --bad-bg: rgba(215, 25, 33, 0.08);
+  --bad-border: #D71921;
+
+  --seg-track-bg: #EAEAEA;
+  --switch-off: #FFFFFF;
+  --switch-border: #666666;
+  --switch-on: #000000;
+  --switch-on-border: #000000;
+  --switch-knob-bg: #000000;
+  --switch-knob-on-bg: #FFFFFF;
+
+  --code-bg: #F0F0F0;
+  --code-fg: #000000;
+  --meter-track-bg: #E5E5E5;
+  --surface-border: #CCCCCC;
+  --surface-shadow: none;
+  --img-outline: oklch(0 0 0 / 0.1);
+  --dot-color: rgba(0, 0, 0, 0.13);
+}
+
+[data-ui-style="nothing"][data-theme="dark"] {
+  color-scheme: dark;
+  --canvas-bg: #000000;
+  --stage-bg: #000000;
+  --rail-bg: #000000;
+  --topbar-bg: #000000;
+  --surface-bg: #111111;
+  --recessed-bg: #1A1A1A;
+  --hover-bg: #222222;
+  --rail-border: 1px solid #333333;
+
+  --fg-1: #FFFFFF;
+  --fg-2: #E8E8E8;
+  --fg-3: #999999;
+  --placeholder-fg: #888888;
+
+  --line-1: #262626;
+  --line-strong: #444444;
+  --input-border: #555555;
+  --input-bg: #0A0A0A;
+  --select-opt-bg: #111111;
+
+  --accent: #D71921;
+  --accent-fg-text: #FF4D54;
+  --accent-soft: rgba(215, 25, 33, 0.16);
+  --accent-border: #D71921;
+  --focus-ring: #D71921;
+
+  --btn-bg: #111111;
+  --btn-fg: #FFFFFF;
+  --btn-border: #555555;
+  --btn-hover-bg: #1F1F1F;
+  --btn-primary-bg: #FFFFFF;
+  --btn-primary-hover: #DCDCDC;
+  --btn-primary-fg: #000000;
+
+  --ok-fg: #5CC474;
+  --ok-bg: #111111;
+  --ok-border: #4A9E5C;
+  --ok-dot: #4A9E5C;
+
+  --warn-fg: #E0B956;
+  --warn-bg: #111111;
+  --warn-border: #D4A843;
+
+  --bad-fg: #FF4D54;
+  --bad-bg: rgba(215, 25, 33, 0.14);
+  --bad-border: #D71921;
+
+  --seg-track-bg: #1A1A1A;
+  --switch-off: #000000;
+  --switch-border: #666666;
+  --switch-on: #FFFFFF;
+  --switch-on-border: #FFFFFF;
+  --switch-knob-bg: #999999;
+  --switch-knob-on-bg: #000000;
+
+  --code-bg: #0A0A0A;
+  --code-fg: #E8E8E8;
+  --meter-track-bg: #222222;
+  --surface-border: #333333;
+  --surface-shadow: none;
+  --img-outline: oklch(1 0 0 / 0.1);
+  --dot-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Signature dot-matrix subtle canvas background */
+[data-ui-style="nothing"] .workspace-scroll {
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Instrument panel ALL CAPS Space Mono labels */
+[data-ui-style="nothing"] .nav-heading,
+[data-ui-style="nothing"] .kpi-label,
+[data-ui-style="nothing"] .field-label,
+[data-ui-style="nothing"] .data-table th,
+[data-ui-style="nothing"] .pill,
+[data-ui-style="nothing"] .brand-meta,
+[data-ui-style="nothing"] .state-line span {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
+}
+
+/* Dot-matrix hero score & crisp monospace telemetry values */
+[data-ui-style="nothing"] .score-num {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+[data-ui-style="nothing"] .kpi-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 400;
+}
+[data-ui-style="nothing"] .page-title {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 15px;
+}
+
+/* Mechanical switch & flat segmented progress bar */
+[data-ui-style="nothing"] .switch-track,
+[data-ui-style="nothing"] .switch-track::after {
+  border-radius: 2px;
+}
+[data-ui-style="nothing"] .meter-track {
+  border: 1px solid var(--line-strong);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 6px,
+    var(--canvas-bg) 6px,
+    var(--canvas-bg) 8px
+  );
+}
+[data-ui-style="nothing"] .meter-fill {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--fg-1),
+    var(--fg-1) 6px,
+    transparent 6px,
+    transparent 8px
+  );
+}
+
+/* Monochromatic active controls with signal-red indicator dot */
+[data-ui-style="nothing"] .nav-btn.active {
+  color: var(--fg-1);
+  border-color: var(--fg-1);
+  background: var(--surface-bg);
+  font-weight: 700;
+  position: relative;
+}
+[data-ui-style="nothing"] .nav-btn.active::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal-red);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+[data-ui-style="nothing"] .seg-btn.active {
+  background: var(--fg-1);
+  color: var(--canvas-bg);
+  font-weight: 700;
+}
+[data-ui-style="nothing"] .style-seg,
+[data-ui-style="nothing"] .theme-seg {
+  border: 1px solid var(--line-strong);
+}
+
+/* Nothing forbids floating toast popups -> inline status strip instead */
+[data-ui-style="nothing"] .toast-stack { display: none !important; }
+[data-ui-style="nothing"] .inline-status:not(.hidden) { display: flex; }
+[data-ui-style="nothing"] .inline-status.is-error { color: var(--signal-red); border-bottom-color: var(--signal-red); }
+[data-ui-style="nothing"] .preset-card.active { border-color: var(--fg-1); background: var(--surface-bg); }
+[data-ui-style="nothing"] .live-chip.on .dot { background: var(--ok-dot); }
+[data-ui-style="nothing"] .live-chip.accent .dot { background: var(--signal-red); }

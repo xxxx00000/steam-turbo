@@ -3,26 +3,45 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f4f2ee" id="metaThemeColor" />
+  <meta name="theme-color" content="#f2f2f7" id="metaThemeColor" />
   <title>通用游戏极速下载助手 · Game &amp; Steam Turbo</title>
   <script>
     (function () {
-      var saved = "system";
-      try { saved = localStorage.getItem("gt-theme-pref") || "system"; } catch (_) {}
+      var VALID_STYLES = { apple: 1, material3: 1, nothing: 1, spatial: 1 };
+      var savedStyle = "apple";
+      var savedTheme = "system";
+      try {
+        var st = localStorage.getItem("gt-ui-style");
+        if (st && VALID_STYLES[st]) savedStyle = st;
+        savedTheme = localStorage.getItem("gt-theme-pref") || "system";
+      } catch (_) {}
       var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      var resolved = saved === "system" ? (sysDark ? "dark" : "light") : saved;
+      var resolved = savedTheme === "system" ? (sysDark ? "dark" : "light") : savedTheme;
       var root = document.documentElement;
+      root.dataset.uiStyle = savedStyle;
       root.dataset.theme = resolved;
-      root.dataset.themePref = saved;
+      root.dataset.themePref = savedTheme;
       root.style.colorScheme = resolved;
+      var metaMap = {
+        apple: { light: "#f2f2f7", dark: "#000000" },
+        material3: { light: "#f5fafb", dark: "#0e1415" },
+        nothing: { light: "#f5f5f5", dark: "#000000" },
+        spatial: { light: "#e5eaf2", dark: "#0b1019" }
+      };
       var meta = document.getElementById("metaThemeColor");
-      if (meta) meta.setAttribute("content", resolved === "dark" ? "#111110" : "#f4f2ee");
+      if (meta && metaMap[savedStyle]) meta.setAttribute("content", metaMap[savedStyle][resolved]);
     })();
   </script>
+  <!-- Non-blocking webfont hints (Material 3 + Nothing Design specs; graceful offline fallback) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@500;700&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'" />
   <link rel="icon" type="image/png" href="/assets/icon.png" />
-  <link rel="stylesheet" href="/web/css/tokens.css" />
-  <link rel="stylesheet" href="/web/css/base.css" />
-  <link rel="stylesheet" href="/web/css/layout.css" />
+  <link rel="stylesheet" href="/web/css/core-reset.css" />
+  <link rel="stylesheet" href="/web/css/theme-apple.css" />
+  <link rel="stylesheet" href="/web/css/theme-material3.css" />
+  <link rel="stylesheet" href="/web/css/theme-nothing.css" />
+  <link rel="stylesheet" href="/web/css/theme-spatial.css" />
   <script>
     window.__STEAM_TURBO_TOKEN__ = "__SESSION_TOKEN__";
   </script>
@@ -30,7 +49,8 @@
 <body>
   <a href="#main-content" class="skip-link">跳至主内容</a>
 
-  <div class="workbench">
+  <div class="workbench" id="workbench">
+    <!-- Left Navigation Rail / macOS Sidebar / Spatial Leading Ornament -->
     <aside class="rail" aria-label="功能导航">
       <div class="rail-brand">
         <img src="/assets/icon.png" alt="Game &amp; Steam Turbo" class="brand-mark" width="28" height="28" />
@@ -81,30 +101,16 @@
           <div class="state-line"><span>HTTP/2</span><strong id="railHttp2">—</strong></div>
           <div class="state-line"><span>单源 Socket</span><strong class="tabular" id="railSockets">—</strong></div>
         </div>
-
-        <div class="theme-seg" role="group" aria-label="界面主题">
-          <button type="button" class="seg-btn" data-theme-pref="light" aria-pressed="false" title="浅色主题">
-            <span data-icon="sun" aria-hidden="true"></span>
-            <span class="seg-text">浅色</span>
-          </button>
-          <button type="button" class="seg-btn" data-theme-pref="dark" aria-pressed="false" title="深色主题">
-            <span data-icon="moon" aria-hidden="true"></span>
-            <span class="seg-text">深色</span>
-          </button>
-          <button type="button" class="seg-btn" data-theme-pref="system" aria-pressed="false" title="跟随系统主题">
-            <span data-icon="monitor" aria-hidden="true"></span>
-            <span class="seg-text">系统</span>
-          </button>
-        </div>
       </div>
     </aside>
 
+    <!-- Primary Content Window / Stage -->
     <div class="stage">
-      <header class="telemetry-bar">
-        <div class="telemetry-left">
+      <header class="topbar">
+        <div class="topbar-left">
           <h1 class="page-title" id="pageTitle">全游戏诊断 &amp; CDN</h1>
           <div class="steam-loc" id="steamLocRead">
-            <span class="loc-chip" id="steamPathLabel" translate="no">正在检测 Steam 目录…</span>
+            <span class="loc-chip" id="steamPathLabel" translate="no">正在检测 Steam…</span>
             <button type="button" class="btn btn-quiet btn-xs" id="btnOpenPathEdit">更改</button>
           </div>
           <form class="steam-loc-form hidden" id="steamLocForm">
@@ -115,21 +121,25 @@
           </form>
         </div>
 
-        <div class="telemetry-right">
-          <div class="status-group">
-            <span class="live-chip" id="hostsChip" title="当前托管临时 Hosts 条目数">
-              <span class="dot" aria-hidden="true"></span>
-              <span class="tabular" id="hostsChipText">Hosts 0</span>
-            </span>
-            <span class="live-chip" id="steamChip">
-              <span class="dot" aria-hidden="true"></span>
-              <span id="steamChipText">Steam 检测中…</span>
-            </span>
-          </div>
-          <button type="button" class="icon-btn" id="btnQuickTheme" aria-label="切换浅色或深色主题" title="切换浅色或深色主题"></button>
+        <div class="topbar-right">
+          <span class="live-chip" id="hostsChip" title="当前托管临时 Hosts 条目数">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="tabular" id="hostsChipText">Hosts 0</span>
+          </span>
+          <span class="live-chip" id="steamChip">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="steamChipText">Steam 检测中…</span>
+          </span>
         </div>
       </header>
 
+      <!-- Nothing inline status strip (visible only when a notice exists in Nothing mode) -->
+      <div class="inline-status hidden" id="inlineStatus" role="status" aria-live="polite">
+        <span id="inlineStatusText"></span>
+        <button type="button" class="btn btn-quiet btn-xs" id="btnDismissInline" aria-label="关闭状态提示">×</button>
+      </div>
+
+      <!-- Global async task strip -->
       <div class="task-strip hidden" id="taskStrip" role="status" aria-live="polite">
         <div class="task-strip-head">
           <span class="spinner" aria-hidden="true"></span>
@@ -148,10 +158,37 @@
         <section id="view-steam-mon" class="view-pane" aria-label="Steam 实时监控"></section>
       </main>
     </div>
+
+    <!-- Single-DOM UI Style + Light/Dark Switcher (docked in header bar or floated as Spatial Bottom Ornament) -->
+    <div class="chrome-ornament" id="chromeOrnament" role="region" aria-label="界面风格与主题切换">
+      <div class="style-seg" role="group" aria-label="UI 风格">
+        <button type="button" class="seg-btn" data-ui-style-btn="apple" aria-pressed="false" title="Apple 精致桌面风">Apple</button>
+        <button type="button" class="seg-btn" data-ui-style-btn="material3" aria-pressed="false" title="Material 3 现代动态风">M3</button>
+        <button type="button" class="seg-btn" data-ui-style-btn="nothing" aria-pressed="false" title="Nothing 极客工业风">Nothing</button>
+        <button type="button" class="seg-btn" data-ui-style-btn="spatial" aria-pressed="false" title="Spatial 空间玻璃风">Spatial</button>
+      </div>
+
+      <span class="ornament-divider" aria-hidden="true"></span>
+
+      <div class="theme-seg" role="group" aria-label="浅色或深色主题">
+        <button type="button" class="seg-btn" data-theme-pref="light" aria-pressed="false" title="浅色主题" aria-label="浅色主题">
+          <span data-icon="sun" aria-hidden="true"></span>
+          <span class="seg-label">浅色</span>
+        </button>
+        <button type="button" class="seg-btn" data-theme-pref="dark" aria-pressed="false" title="深色主题" aria-label="深色主题">
+          <span data-icon="moon" aria-hidden="true"></span>
+          <span class="seg-label">深色</span>
+        </button>
+        <button type="button" class="seg-btn" data-theme-pref="system" aria-pressed="false" title="跟随系统主题" aria-label="跟随系统主题">
+          <span data-icon="monitor" aria-hidden="true"></span>
+          <span class="seg-label">系统</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/web/js/main.js"></script>
+  <script type="module" src="/web/js/ui/main.js"></script>
 </body>
 </html>

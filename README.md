@@ -1,10 +1,21 @@
-# 通用游戏极速下载助手 · Game & Steam Turbo (v2.1)
+# 通用游戏极速下载助手 · Game & Steam Turbo (v2.2)
 
-一款面向 PC 玩家的轻量化 Windows 桌面诊断与下载加速工具，采用全新设计的 **Precision Telemetry Workbench（精密网络仪表台）浅色 / 深色双主题界面**（浅色 Warm Paper + Deep Teal / 深色 Warm Carbon + Signal Teal，自动跟随系统并支持一键瞬切）。
+一款面向 PC 玩家的轻量化 Windows 桌面诊断与下载加速工具。v2.2 将前端全部状态与 API 编排抽离为**零 DOM 依赖的无 UI 核心层**（`web/js/core/`，可通过 Node 原生单测直接验证），并在其上构建了 **4 套可实时切换的完整 UI 风格 × 浅色/深色双主题（共 8 种视觉模式）**，自动跟随系统 `prefers-color-scheme`，持久化到 `localStorage` 且首屏同步写入零闪屏（FOUC）。
 
-v2.1 按深模块（Deep Module）架构彻底重构并冻结了零回退功能规格（详见 [docs/SPEC.md](./docs/SPEC.md)），覆盖 **「Steam 专项协议调优」「全游戏下载诊断 & CDN 优选」「多线程补丁加速（内置引擎 + 泛用外部下载器适配）」** 三大核心能力。
+v2.2 完整保留 v2.1 的深模块（Deep Module）后端架构与零回退功能规格（详见 [docs/SPEC.md](./docs/SPEC.md)），覆盖 **「Steam 专项协议调优」「全游戏下载诊断 & CDN 优选」「多线程补丁加速（内置引擎 + 泛用外部下载器适配）」** 三大核心能力。
 
-> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、内置多线程分块引擎、本地服务、双主题桌面前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
+## 4 套可实时切换 UI 风格（均含浅/深双主题）
+
+| 风格 | 设计规范与视觉特征 | 壳层与控件形态 |
+| :--- | :--- | :--- |
+| **Apple** | 遵循 Apple HIG / macOS 桌面规范；克制双层 Liquid Glass（仅侧栏/顶栏），实心高对比卡片与 `#0071ec` / `#0974df` 焦点色 | macOS 统合工具栏、分段控制器（Segmented Control）、圆角开关与微影环 |
+| **Material 3** | 遵循 MD3 Q4 2026；5 级翡翠青（Emerald Cyan）Tonal Surface 容器层级，卡片零阴影 | `240px` 展开式导航栏（Expanded Rail）、全胶囊按钮、Connected Button Group 与宽轨 MD3 开关 |
+| **Nothing** | 遵循 Nothing 工业极客风；OLED 纯黑 / 纸白单色、点阵画布背景、零阴影/零模糊/零渐变与克制 `#D71921` 信号红 | `Space Mono` 大写标签、`Doto` 点阵大字评分、等线机械进度条与内联状态栏（替代悬浮 Toast） |
+| **Spatial** | 遵循 visionOS 空间玻璃规范；环境光场背景、悬浮主玻璃窗与镜面高光薄玻璃内卡 | 独立悬浮 **Leading Left Ornament** 胶囊侧栏 + 底部悬浮 **Bottom Ornament** 风格/主题切换舱 + Gaze Hover |
+
+> 所有风格均通过 `better-ui` 与 `web-design-guidelines` 交互校验：零 Emoji 图标、统一单色矢量图标、`tabular-nums` 等宽数字、完整 `:focus-visible` 与 `prefers-reduced-motion` 支持。
+
+> **AI 生成说明**：本项目的全部核心诊断/优化逻辑、内置多线程分块引擎、本地服务、无 UI 前端核心层、4 套双主题桌面界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
 
 ---
 
@@ -64,7 +75,7 @@ v2.1 按深模块（Deep Module）架构彻底重构并冻结了零回退功能�
 ## 快速开始
 
 ### 方式一：直接运行独立 EXE（推荐）
-从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.1.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
+从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.2.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
 
 ### 方式二：从源码运行（Windows + Python 3.10+）
 
@@ -86,8 +97,12 @@ python run.py --check-scan
 ### 运行单元测试
 
 ```powershell
+# 后端 4 个 Seam 测试集
 pip install pytest
 python -m pytest -v
+
+# 前端零 DOM 核心层（api_client / state_store / actions）单测
+node --test tests/test_frontend_core.mjs
 ```
 
 ### 自行打包单文件 EXE
@@ -117,12 +132,14 @@ steam-turbo/
 │   ├── service.py          # TurboService 应用编排层与异步任务队列
 │   ├── server.py           # 薄壳本地回环 REST API 与 ES Module 静态分发
 │   └── desktop.py          # pywebview (Edge WebView2) 独立桌面窗口（浅/深主题防闪屏）
-├── web/                    # 精密网络仪表台双主题前端（原生 ES Modules，零构建链）
-│   ├── index.html          # 语义化骨架、Skip Link 与首屏同步主题脚本
-│   ├── css/                # tokens.css / base.css / layout.css（同心圆角、阴影环、高对比双色板）
-│   └── js/                 # main.js / store.js / api.js / icons.js / views/*.js
+├── web/                    # 无 UI 核心层 + 4 套双主题前端（原生 ES Modules，零构建链）
+│   ├── index.html          # 语义化骨架、Skip Link、单 DOM Ornament 与首屏防闪屏脚本
+│   ├── css/                # core-reset.css + theme-{apple,material3,nothing,spatial}.css
+│   └── js/
+│       ├── core/           # 零 DOM 核心状态/API 层：api_client.js / state_store.js / actions.js
+│       └── ui/             # 纯渲染层：shell.js / main.js / icons.js / fmt.js / views/*.js
 ├── assets/                 # 软件图标（icon.png / icon.ico）
-├── tests/                  # 基于 4 个 Seam 的 pytest 测试集 + FakePlatformAdapter & RangeTestServer
+├── tests/                  # 后端 Seam pytest 测试集 + test_frontend_core.mjs 前端核心单测
 ├── run.py / run.pyw        # 主程序与无控制台启动入口
 ├── build_exe.ps1           # PyInstaller 单文件打包脚本
 ├── requirements.txt        # Python 依赖（仅 pywebview>=5.0，核心引擎零新增依赖）

@@ -1,0 +1,257 @@
+/* Style 2: Material 3 (MD3 Q4 2026)
+ * Tonal surface hierarchy (zero elevation shadow on cards at rest), Expanded Navigation Rail,
+ * full-pill buttons, 52x32 MD3 Switch with wide thumb, Connected Button Group switcher.
+ */
+
+[data-ui-style="material3"] {
+  --font-body: "Roboto Flex", "Roboto", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --rail-width: 240px;
+  --nav-h: 44px;
+  --btn-h: 38px;
+  --input-h: 40px;
+  --seg-h: 32px;
+
+  --r-outer: 20px;
+  --r-inner: 14px;
+  --r-nav: 9999px;
+  --r-btn: 9999px;
+  --r-input: 12px;
+  --r-seg-outer: 9999px;
+  --r-seg-inner: 9999px;
+  --r-meter: 9999px;
+  --meter-h: 8px;
+  --pane-gap: 16px;
+  --surface-pad: 20px 22px;
+
+  /* Classic MD3 52x32 wide-track switch (scaled crisply to desktop 46x28) */
+  --sw-w: 46px;
+  --sw-h: 28px;
+  --sw-pad: 3px;
+  --sw-knob: 20px;
+  --sw-shift: 18px;
+}
+
+/* Seed hue: Emerald Cyan (190deg) -> exact MD3 tonal mapping */
+[data-ui-style="material3"][data-theme="light"] {
+  color-scheme: light;
+  --md-primary: #006874;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #9eeffd;
+  --md-on-primary-container: #001f24;
+  --md-secondary-container: #cde7ec;
+  --md-on-secondary-container: #051f23;
+  --md-tertiary-container: #dae2ff;
+  --md-on-tertiary-container: #0e1b37;
+  --md-surface: #f5fafb;
+  --md-surface-container-low: #eff5f6;
+  --md-surface-container: #e9eff0;
+  --md-surface-container-high: #e3e9ea;
+  --md-surface-container-highest: #dde4e5;
+  --md-on-surface: #171d1e;
+  --md-on-surface-variant: #3f484a;
+  --md-outline: #6f797a;
+  --md-outline-variant: #bfc8ca;
+
+  --canvas-bg: var(--md-surface);
+  --stage-bg: var(--md-surface);
+  --rail-bg: var(--md-surface-container);
+  --topbar-bg: var(--md-surface-container-low);
+  --surface-bg: var(--md-surface-container-low);
+  --recessed-bg: var(--md-surface-container-high);
+  --hover-bg: var(--md-surface-container-highest);
+  --rail-border: none;
+
+  --fg-1: var(--md-on-surface);
+  --fg-2: var(--md-on-surface-variant);
+  --fg-3: #576264;
+  --placeholder-fg: #576264;
+
+  --line-1: var(--md-outline-variant);
+  --line-strong: var(--md-outline);
+  --input-border: var(--md-outline);
+  --input-bg: #ffffff;
+  --select-opt-bg: #ffffff;
+
+  --accent: var(--md-primary);
+  --accent-fg-text: var(--md-primary);
+  --accent-soft: var(--md-secondary-container);
+  --accent-border: transparent;
+  --focus-ring: var(--md-primary);
+
+  --btn-bg: var(--md-secondary-container);
+  --btn-fg: var(--md-on-secondary-container);
+  --btn-border: transparent;
+  --btn-hover-bg: #b9dce2;
+  --btn-primary-bg: var(--md-primary);
+  --btn-primary-hover: #00545e;
+  --btn-primary-fg: var(--md-on-primary);
+
+  --ok-fg: #14532d;
+  --ok-bg: #d1fae5;
+  --ok-border: #86efac;
+  --ok-dot: #15803d;
+  --warn-fg: #78350f;
+  --warn-bg: #fef3c7;
+  --warn-border: #fcd34d;
+  --bad-fg: #93000a;
+  --bad-bg: #ffdad6;
+  --bad-border: #ffb4ab;
+
+  --seg-track-bg: transparent;
+  --switch-off: var(--md-surface-container-highest);
+  --switch-border: var(--md-outline);
+  --switch-on: var(--md-primary);
+  --switch-on-border: var(--md-primary);
+  --switch-knob-bg: var(--md-outline);
+  --switch-knob-on-bg: var(--md-on-primary);
+
+  --code-bg: var(--md-surface-container-highest);
+  --code-fg: var(--md-on-surface);
+  --meter-track-bg: var(--md-secondary-container);
+  --surface-border: transparent;
+  --surface-shadow: none;
+  --toast-bg: #2b3133;
+  --toast-fg: #ecf2f3;
+  --toast-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  --img-outline: oklch(0 0 0 / 0.1);
+}
+
+[data-ui-style="material3"][data-theme="dark"] {
+  color-scheme: dark;
+  --md-primary: #82d3e0;
+  --md-on-primary: #00363d;
+  --md-primary-container: #004f58;
+  --md-on-primary-container: #9eeffd;
+  --md-secondary-container: #334b4f;
+  --md-on-secondary-container: #cde7ec;
+  --md-surface: #0e1415;
+  --md-surface-container-low: #171d1e;
+  --md-surface-container: #1b2122;
+  --md-surface-container-high: #252b2c;
+  --md-surface-container-highest: #303637;
+  --md-on-surface: #dee3e5;
+  --md-on-surface-variant: #bfc8ca;
+  --md-outline: #899294;
+  --md-outline-variant: #3f484a;
+
+  --canvas-bg: var(--md-surface);
+  --stage-bg: var(--md-surface);
+  --rail-bg: var(--md-surface-container);
+  --topbar-bg: var(--md-surface-container-low);
+  --surface-bg: var(--md-surface-container);
+  --recessed-bg: var(--md-surface-container-high);
+  --hover-bg: var(--md-surface-container-highest);
+  --rail-border: none;
+
+  --fg-1: var(--md-on-surface);
+  --fg-2: var(--md-on-surface-variant);
+  --fg-3: #99a3a5;
+  --placeholder-fg: #99a3a5;
+
+  --line-1: var(--md-outline-variant);
+  --line-strong: var(--md-outline);
+  --input-border: var(--md-outline);
+  --input-bg: var(--md-surface-container-low);
+  --select-opt-bg: var(--md-surface-container-high);
+
+  --accent: var(--md-primary);
+  --accent-fg-text: var(--md-primary);
+  --accent-soft: var(--md-secondary-container);
+  --accent-border: transparent;
+  --focus-ring: var(--md-primary);
+
+  --btn-bg: var(--md-secondary-container);
+  --btn-fg: var(--md-on-secondary-container);
+  --btn-border: transparent;
+  --btn-hover-bg: #3e5b60;
+  --btn-primary-bg: var(--md-primary);
+  --btn-primary-hover: #9be0eb;
+  --btn-primary-fg: var(--md-on-primary);
+
+  --ok-fg: #86efac;
+  --ok-bg: #0f3a21;
+  --ok-border: #1e6b3d;
+  --ok-dot: #4ade80;
+  --warn-fg: #fcd34d;
+  --warn-bg: #3d2c07;
+  --warn-border: #8a6411;
+  --bad-fg: #ffb4ab;
+  --bad-bg: #5c1112;
+  --bad-border: #93000a;
+
+  --seg-track-bg: transparent;
+  --switch-off: var(--md-surface-container-highest);
+  --switch-border: var(--md-outline);
+  --switch-on: var(--md-primary);
+  --switch-on-border: var(--md-primary);
+  --switch-knob-bg: var(--md-outline);
+  --switch-knob-on-bg: var(--md-on-primary);
+
+  --code-bg: #0a0f10;
+  --code-fg: #dee3e5;
+  --meter-track-bg: var(--md-surface-container-highest);
+  --surface-border: transparent;
+  --surface-shadow: none;
+  --toast-bg: #dee3e5;
+  --toast-fg: #171d1e;
+  --toast-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --img-outline: oklch(1 0 0 / 0.1);
+}
+
+/* M3 Expanded Navigation Rail active pill indicator */
+[data-ui-style="material3"] .nav-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-weight: 600;
+}
+[data-ui-style="material3"] .nav-heading {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+[data-ui-style="material3"] .page-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+[data-ui-style="material3"] .surface-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* M3 Connected Button Group for style & theme switchers */
+[data-ui-style="material3"] .style-seg,
+[data-ui-style="material3"] .theme-seg {
+  gap: 3px;
+  padding: 0;
+}
+[data-ui-style="material3"] .seg-btn {
+  border-radius: 8px;
+  background: var(--md-surface-container-high);
+  border: 1px solid transparent;
+  color: var(--md-on-surface-variant);
+  padding: 0 13px;
+}
+[data-ui-style="material3"] .seg-btn:first-child { border-radius: 9999px 8px 8px 9999px; }
+[data-ui-style="material3"] .seg-btn:last-child { border-radius: 8px 9999px 9999px 8px; }
+[data-ui-style="material3"] .seg-btn.active {
+  border-radius: 9999px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 600;
+}
+[data-ui-style="material3"] .preset-card {
+  background: var(--md-surface-container-high);
+  border-color: transparent;
+}
+[data-ui-style="material3"] .preset-card.active {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+}
+[data-ui-style="material3"] .kpi-bar {
+  border-color: transparent;
+  background: var(--md-surface-container-high);
+}
