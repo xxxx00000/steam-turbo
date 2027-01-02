@@ -17,11 +17,14 @@ export function mountSteamMonView(root, { store, actions }) {
       <div class="col-stack">
         <section class="surface">
           <div class="surface-head">
-            <div><h2 class="surface-title">Steam 活跃外部 TCP 连接</h2><p class="surface-desc">停留于此页时每 3 秒自动刷新</p></div>
-            <button type="button" class="btn btn-xs" id="smRefreshBtn">立即刷新</button>
+            <div><h2 class="surface-title">Steam 活跃外部 TCP 连接</h2><p class="surface-desc" id="smAutoDesc">停留于此页时每 3 秒自动刷新</p></div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-xs" id="smPauseBtn" aria-pressed="false">暂停自动刷新</button>
+              <button type="button" class="btn btn-xs" id="smRefreshBtn">立即刷新</button>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Steam 活跃 TCP 连接">
+            <table class="data-table data-table-compact">
               <colgroup><col style="width:42%" /><col style="width:18%" /><col style="width:20%" /><col style="width:20%" /></colgroup>
               <thead><tr><th>远端 IP</th><th>端口</th><th>协议</th><th>并发数</th></tr></thead>
               <tbody id="smSocketsBody"><tr><td colspan="4" class="empty-cell">暂无活跃外部 Steam 连接。</td></tr></tbody>
@@ -33,8 +36,8 @@ export function mountSteamMonView(root, { store, actions }) {
           <div class="surface-head">
             <div><h2 class="surface-title">最近 <code>content_log.txt</code> 节点吞吐统计</h2><p class="surface-desc">Steam 客户端记录的各 CDN / 缓存传输记录</p></div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="content_log.txt 节点吞吐统计">
+            <table class="data-table data-table-compact">
               <thead><tr><th>类型</th><th>服务器主机</th><th>耗时</th><th>大小</th><th>平均速率</th></tr></thead>
               <tbody id="smStatsBody"><tr><td colspan="5" class="empty-cell">暂无近期传输记录。</td></tr></tbody>
             </table>
@@ -69,7 +72,7 @@ export function mountSteamMonView(root, { store, actions }) {
             <li><strong>有线与无线</strong>：有线协商 <code>100 Mbps</code> 请更换超五类及以上网线；无线优先 5GHz/160MHz。</li>
             <li><strong>IPv6 治本</strong>：二级路由建议将 IPv6 设为穿透/中继而非软件 NAT66。</li>
           </ul>
-          <pre class="code-view" id="smAdminCmds"></pre>
+          <pre class="code-view code-view-wrap" id="smAdminCmds" tabindex="0" role="region" aria-label="Windows 进阶修复命令"></pre>
         </section>
       </div>
     </div>
@@ -78,6 +81,11 @@ export function mountSteamMonView(root, { store, actions }) {
   const el = (id) => root.querySelector(`#${id}`);
 
   function render(state) {
+    const paused = Boolean(state.monitorPaused);
+    el("smPauseBtn").textContent = paused ? "恢复自动刷新" : "暂停自动刷新";
+    el("smPauseBtn").setAttribute("aria-pressed", paused ? "true" : "false");
+    el("smAutoDesc").textContent = paused ? "自动刷新已暂停（可点击立即刷新）" : "停留于此页时每 3 秒自动刷新";
+
     const cmds = state.bootstrap?.admin_commands || {};
     el("smAdminCmds").textContent = [cmds.tcp, cmds.defender].filter(Boolean).join("\n\n");
 
@@ -98,6 +106,7 @@ export function mountSteamMonView(root, { store, actions }) {
     }
   }
 
+  el("smPauseBtn").addEventListener("click", () => actions.toggleMonitorPause());
   el("smRefreshBtn").addEventListener("click", () => actions.refreshSteamMonitor());
   el("smCopyAdminBtn").addEventListener("click", () => actions.copy(el("smAdminCmds").textContent || "", "已复制管理员修复命令"));
   root.querySelectorAll("[data-tool]").forEach((btn) => {

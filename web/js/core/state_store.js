@@ -16,6 +16,7 @@ export const ROUTES = [
   "steam-opt",
   "steam-net",
   "steam-mon",
+  "settings",
 ];
 
 export const ROUTE_TITLES = {
@@ -25,6 +26,7 @@ export const ROUTE_TITLES = {
   "steam-opt": "Steam 下载优化",
   "steam-net": "节点与 DNS",
   "steam-mon": "实时监控",
+  settings: "设置",
 };
 
 export const STYLE_STORAGE_KEY = "gt-ui-style";
@@ -107,6 +109,7 @@ export function createStore({
     cdnDomainsInput: "",
     cdnTestUrlInput: "",
     pinnedIp: "",
+    monitorPaused: false,
     busy: {},
   };
 

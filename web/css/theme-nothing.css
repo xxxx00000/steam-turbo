@@ -56,7 +56,7 @@
 
   --line-1: #E0E0E0;
   --line-strong: #CCCCCC;
-  --input-border: #999999;
+  --input-border: #767676;
   --input-bg: #FFFFFF;
   --select-opt-bg: #FFFFFF;
 
@@ -122,7 +122,7 @@
 
   --line-1: #262626;
   --line-strong: #444444;
-  --input-border: #555555;
+  --input-border: #6E6E6E;
   --input-bg: #0A0A0A;
   --select-opt-bg: #111111;
 
@@ -265,6 +265,7 @@
 [data-ui-style="nothing"] .toast-stack { display: none !important; }
 [data-ui-style="nothing"] .inline-status:not(.hidden) { display: flex; }
 [data-ui-style="nothing"] .inline-status.is-error { color: var(--signal-red); border-bottom-color: var(--signal-red); }
-[data-ui-style="nothing"] .preset-card.active { border-color: var(--fg-1); background: var(--surface-bg); }
+[data-ui-style="nothing"] .preset-card.active,
+[data-ui-style="nothing"] .style-card.active { border-color: var(--fg-1); background: var(--surface-bg); }
 [data-ui-style="nothing"] .live-chip.on .dot { background: var(--ok-dot); }
 [data-ui-style="nothing"] .live-chip.accent .dot { background: var(--signal-red); }

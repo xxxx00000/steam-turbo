@@ -17,7 +17,7 @@ export function mountPatchAccelView(root, { store, actions }) {
           </div>
         </div>
         <div class="form-grid">
-          <div class="field"><label class="field-label" for="paGame">选择游戏规则</label><select id="paGame" class="select"></select></div>
+          <div class="field"><label class="field-label" for="paGame">选择游戏规则</label><select id="paGame" class="select"><option value="">加载中…</option></select></div>
           <div class="field" id="paRegionWrap">
             <label class="field-label" for="paRegion">服务器区服</label>
             <select id="paRegion" class="select"><option value="cn">国服 (CN)</option><option value="global">国际服 (Global)</option></select>
@@ -49,7 +49,7 @@ export function mountPatchAccelView(root, { store, actions }) {
           </div>
           <button type="button" class="btn btn-xs has-ico-start" id="paRefreshDlBtn">${icon("refresh")}<span>重新扫描</span></button>
         </div>
-        <div class="field" style="margin-bottom:8px"><label class="field-label" for="paDownloader">选择下载器</label><select id="paDownloader" class="select"></select></div>
+        <div class="field" style="margin-bottom:8px"><label class="field-label" for="paDownloader">选择下载器</label><select id="paDownloader" class="select"><option value="">检测下载器…</option></select></div>
         <p class="surface-desc" id="paDownloaderNote" style="margin-bottom:12px"></p>
         <div class="form-grid">
           <div class="field"><label class="field-label" for="paThreads">并发线程数 (1–32)</label><input id="paThreads" type="number" inputmode="numeric" class="input tabular" min="1" max="32" value="16" /></div>
@@ -74,7 +74,7 @@ export function mountPatchAccelView(root, { store, actions }) {
           <p class="surface-desc" id="paMeta">选择游戏并点击「获取最新直链列表」后展示</p>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="解析直链结果">
         <table class="data-table">
           <colgroup><col style="width:28%" /><col style="width:10%" /><col style="width:11%" /><col style="width:26%" /><col style="width:25%" /></colgroup>
           <thead><tr><th>资源名称</th><th>类型</th><th>大小</th><th>官方校验值 (MD5)</th><th>操作</th></tr></thead>

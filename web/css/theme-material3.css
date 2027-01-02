@@ -9,7 +9,7 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   --rail-width: 240px;
-  --nav-h: 44px;
+  --nav-h: 38px;
   --btn-h: 38px;
   --input-h: 40px;
   --seg-h: 32px;
@@ -243,11 +243,13 @@
   color: var(--md-on-primary-container);
   font-weight: 600;
 }
-[data-ui-style="material3"] .preset-card {
+[data-ui-style="material3"] .preset-card,
+[data-ui-style="material3"] .style-card {
   background: var(--md-surface-container-high);
   border-color: transparent;
 }
-[data-ui-style="material3"] .preset-card.active {
+[data-ui-style="material3"] .preset-card.active,
+[data-ui-style="material3"] .style-card.active {
   background: var(--md-primary-container);
   border-color: var(--md-primary);
 }

@@ -16,13 +16,14 @@ export function createActions({
   let queueTimer = null;
   let monTimer = null;
 
-  function notify(message, kind = "info", ttlMs = 3800) {
+  function notify(message, kind = "info", ttlMs = null) {
     const id = noticeSeq++;
     const item = { id, message: String(message), kind };
     const next = [...store.getState().notices.slice(-4), item];
     store.patch({ notices: next }, "notices");
-    if (ttlMs > 0) {
-      setTimeoutFn(() => dismissNotice(id), ttlMs);
+    const effectiveTtl = ttlMs ?? (kind === "error" ? 0 : 3800);
+    if (effectiveTtl > 0) {
+      setTimeoutFn(() => dismissNotice(id), effectiveTtl);
     }
     return id;
   }
@@ -83,9 +84,16 @@ export function createActions({
     }
     if (route === "patch-dl") {
       queueTimer = setIntervalFn(() => refreshBuiltinDownloads(), 1000);
-    } else if (route === "steam-mon") {
+    } else if (route === "steam-mon" && !store.getState().monitorPaused) {
       monTimer = setIntervalFn(() => refreshSteamMonitor(), 3000);
     }
+  }
+
+  function toggleMonitorPause() {
+    const next = !store.getState().monitorPaused;
+    store.patch({ monitorPaused: next }, "monitor-pause");
+    syncPolling(store.getState().route);
+    return next;
   }
 
   function setRoute(route) {
@@ -487,6 +495,7 @@ export function createActions({
     probeSteamCdns,
     compareDns,
     refreshSteamMonitor,
+    toggleMonitorPause,
     refreshOptPreview,
     selectPreset,
     updateOptDraft,

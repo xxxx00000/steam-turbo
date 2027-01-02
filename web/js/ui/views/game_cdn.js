@@ -22,7 +22,7 @@ export function mountGameCdnView(root, { store, actions }) {
         <div class="kpi-cell"><span class="kpi-label">托管临时 Hosts</span><strong class="kpi-val tabular" id="gcHostsCnt">0 条</strong></div>
       </div>
       <div id="gcBottlenecks" class="callout-list"></div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="活跃游戏下载进程列表">
         <table class="data-table">
           <colgroup><col style="width:22%" /><col style="width:15%" /><col style="width:11%" /><col style="width:8%" /><col style="width:28%" /><col style="width:16%" /></colgroup>
           <thead><tr><th>进程 / 平台</th><th>写入 / 开销</th><th>公网 TCP</th><th>UDP</th><th>远端节点与归属地</th><th>建议操作</th></tr></thead>
@@ -56,7 +56,7 @@ export function mountGameCdnView(root, { store, actions }) {
       <div class="form-grid">
         <div class="field">
           <label class="field-label" for="gcCdnGroup">预设平台 CDN 域名组</label>
-          <select id="gcCdnGroup" name="cdn_group" class="select"></select>
+          <select id="gcCdnGroup" name="cdn_group" class="select"><option value="">加载预设组…</option></select>
         </div>
         <div class="field">
           <label class="field-label" for="gcCdnDomains">待测域名（逗号或换行分隔，支持自定义）</label>
@@ -82,7 +82,7 @@ export function mountGameCdnView(root, { store, actions }) {
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="CDN 节点测速结果">
         <table class="data-table">
           <colgroup><col style="width:20%" /><col style="width:24%" /><col style="width:11%" /><col style="width:14%" /><col style="width:13%" /><col style="width:18%" /></colgroup>
           <thead><tr><th>候选 IP</th><th>归属地 / 运营商</th><th>RTT 延迟</th><th>单连吞吐</th><th>匹配度</th><th>操作</th></tr></thead>
@@ -132,7 +132,10 @@ export function mountGameCdnView(root, { store, actions }) {
         if (net.wifi_channel) lp.push(`信道 ${net.wifi_channel}`);
       } else if (net.link_speed) lp.push(net.link_speed);
       el("gcLink").textContent = lp.join(" · ") || "—";
-      el("gcMyIp").textContent = scan.my_ip ? `${scan.my_ip.regionName || ""}${scan.my_ip.city || ""}` : "未知";
+      el("gcLink").title = lp.join(" · ") || "";
+      const myIpText = scan.my_ip ? `${scan.my_ip.regionName || ""}${scan.my_ip.city || ""}` : "未知";
+      el("gcMyIp").textContent = myIpText;
+      el("gcMyIp").title = myIpText;
       el("gcBottlenecks").innerHTML = (scan.bottlenecks || []).map((b) => `
         <div class="callout ${esc(b.severity)}">
           <div class="callout-head"><span class="callout-title">${esc(b.title)}</span></div>

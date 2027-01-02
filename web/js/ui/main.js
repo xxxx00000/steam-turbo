@@ -6,6 +6,7 @@ import { ROUTE_TITLES, createStore } from "../core/state_store.js";
 import { mountShell } from "./shell.js";
 import { mountGameCdnView } from "./views/game_cdn.js";
 import { mountPatchAccelView } from "./views/patch_accel.js";
+import { mountSettingsView } from "./views/settings.js";
 import { mountSteamMonView } from "./views/steam_mon.js";
 import { mountSteamNetView } from "./views/steam_net.js";
 import { mountSteamOptView } from "./views/steam_opt.js";
@@ -60,6 +61,7 @@ function bootstrap() {
   mountSteamOptView(document.getElementById("view-steam-opt"), ctx);
   mountSteamNetView(document.getElementById("view-steam-net"), ctx);
   mountSteamMonView(document.getElementById("view-steam-mon"), ctx);
+  mountSettingsView(document.getElementById("view-settings"), ctx);
 
   actions.initApp();
 }

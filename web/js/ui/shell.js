@@ -35,11 +35,12 @@ export function mountShell({ store, actions }) {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => actions.setRoute(btn.dataset.route));
   });
-  document.querySelectorAll("[data-ui-style-btn]").forEach((btn) => {
-    btn.addEventListener("click", () => actions.setUiStyle(btn.dataset.uiStyleBtn));
-  });
   document.querySelectorAll("[data-theme-pref]").forEach((btn) => {
     btn.addEventListener("click", () => actions.setThemePref(btn.dataset.themePref));
+  });
+  document.getElementById("toastStack").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-dismiss-notice]");
+    if (btn) actions.dismissNotice(Number(btn.dataset.dismissNotice));
   });
 
   // Inline Steam path editor
@@ -75,7 +76,9 @@ export function mountShell({ store, actions }) {
   function render(state) {
     applyDocumentThemeAttrs(state.uiStyle, state.resolvedTheme, state.themePref);
 
-    document.getElementById("pageTitle").textContent = ROUTE_TITLES[state.route] || "Game Turbo";
+    const title = ROUTE_TITLES[state.route] || "Game Turbo";
+    document.getElementById("pageTitle").textContent = title;
+    document.title = `${title} · Game & Steam Turbo`;
 
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       const active = btn.dataset.route === state.route;
@@ -89,12 +92,6 @@ export function mountShell({ store, actions }) {
       pane.classList.toggle("active", pane.id === `view-${state.route}`);
     });
 
-    document.querySelectorAll("[data-ui-style-btn]").forEach((btn) => {
-      const on = btn.dataset.uiStyleBtn === state.uiStyle;
-      btn.classList.toggle("active", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-
     document.querySelectorAll("[data-theme-pref]").forEach((btn) => {
       const on = btn.dataset.themePref === state.themePref;
       btn.classList.toggle("active", on);
@@ -103,7 +100,10 @@ export function mountShell({ store, actions }) {
 
     const bs = state.bootstrap;
     if (bs) {
-      document.getElementById("steamPathLabel").textContent = bs.ok ? bs.steam_root : "未检测到 Steam";
+      const pathText = bs.ok ? bs.steam_root : "未检测到 Steam";
+      const pathEl = document.getElementById("steamPathLabel");
+      pathEl.textContent = pathText;
+      pathEl.title = pathText;
       const chip = document.getElementById("steamChip");
       chip.classList.toggle("on", Boolean(bs.steam_running));
       document.getElementById("steamChipText").textContent = bs.steam_running ? "Steam 运行中" : "Steam 未运行";
@@ -139,7 +139,13 @@ export function mountShell({ store, actions }) {
     // Notices: Toast stack (Apple/M3/Spatial) vs Inline status strip (Nothing)
     const stack = document.getElementById("toastStack");
     stack.innerHTML = (state.notices || [])
-      .map((n) => `<div class="toast ${n.kind === "error" ? "error" : ""}">${n.message.replace(/</g, "&lt;")}</div>`)
+      .map((n) => {
+        const msg = n.message.replace(/</g, "&lt;");
+        const closeBtn = n.kind === "error"
+          ? `<button type="button" class="toast-close" data-dismiss-notice="${n.id}" aria-label="关闭通知">×</button>`
+          : "";
+        return `<div class="toast ${n.kind === "error" ? "error" : ""}"><span>${msg}</span>${closeBtn}</div>`;
+      })
       .join("");
 
     const inline = document.getElementById("inlineStatus");

@@ -12,7 +12,7 @@ export function mountSteamNetView(root, { store, actions }) {
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="snProbeBtn">开始全节点探测</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Steam CDN 延迟探测结果">
         <table class="data-table">
           <colgroup><col style="width:24%" /><col style="width:18%" /><col style="width:22%" /><col style="width:22%" /><col style="width:14%" /></colgroup>
           <thead><tr><th>节点域名</th><th>说明</th><th>IPv4 地址 / 延迟</th><th>IPv6 地址 / 延迟</th><th>结论</th></tr></thead>
@@ -29,7 +29,7 @@ export function mountSteamNetView(root, { store, actions }) {
         </div>
         <button type="button" class="btn btn-sm" id="snDnsBtn">对比 DNS 解析</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="DNS 解析对比结果">
         <table class="data-table">
           <colgroup><col style="width:28%" /><col style="width:20%" /><col style="width:52%" /></colgroup>
           <thead><tr><th>DNS 解析器</th><th>服务器 IP</th><th>返回 IP 列表</th></tr></thead>

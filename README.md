@@ -6,6 +6,8 @@ v2.2 完整保留 v2.1 的深模块（Deep Module）后端架构与零回退功�
 
 ## 4 套可实时切换 UI 风格（均含浅/深双主题）
 
+4 套风格切换统一收口至侧栏「**设置**」视图；其余主界面右上角（或 Spatial 模式底部悬浮切换舱）仅保留 **浅色 / 深色 / 系统** 快捷切换。
+
 | 风格 | 设计规范与视觉特征 | 壳层与控件形态 |
 | :--- | :--- | :--- |
 | **Apple** | 遵循 Apple HIG / macOS 桌面规范；克制双层 Liquid Glass（仅侧栏/顶栏），实心高对比卡片与 `#0071ec` / `#0974df` 焦点色 | macOS 统合工具栏、分段控制器（Segmented Control）、圆角开关与微影环 |
@@ -75,7 +77,7 @@ v2.2 完整保留 v2.1 的深模块（Deep Module）后端架构与零回退功�
 ## 快速开始
 
 ### 方式一：直接运行独立 EXE（推荐）
-从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.2.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
+从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.2.1-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
 
 ### 方式二：从源码运行（Windows + Python 3.10+）
 

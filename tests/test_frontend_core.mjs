@@ -122,3 +122,48 @@ test("selectPreset updates optDraft and triggers preview refresh", async () => {
   assert.equal(store.getState().optPreset, "balanced");
   assert.equal(store.getState().optPreview, "@cCSClientMaxNumSocketsPerHost 12\n");
 });
+
+test("settings route, toggleMonitorPause polling, and persistent error notices", () => {
+  const timeouts = [];
+  const intervals = new Map();
+  let nextIntervalId = 1;
+  const store = createStore();
+  const api = createApiClient({ fetchFn: async () => mockResp({}), getToken: () => "t" });
+  const actions = createActions({
+    store,
+    api,
+    setTimeoutFn: (fn, ms) => {
+      timeouts.push(ms);
+      return timeouts.length;
+    },
+    setIntervalFn: (fn, ms) => {
+      const id = nextIntervalId++;
+      intervals.set(id, ms);
+      return id;
+    },
+    clearIntervalFn: (id) => intervals.delete(id),
+  });
+
+  // Settings route is supported
+  actions.setRoute("settings");
+  assert.equal(store.getState().route, "settings");
+
+  // Error notices do not auto-dismiss (ttlMs === 0)
+  actions.notify("err msg", "error");
+  assert.equal(timeouts.length, 0);
+  actions.notify("ok msg", "ok");
+  assert.deepEqual(timeouts, [3800]);
+
+  // toggleMonitorPause pauses & resumes steam-mon polling
+  actions.setRoute("steam-mon");
+  assert.equal(intervals.size, 1);
+  assert.equal(actions.toggleMonitorPause(), true);
+  assert.equal(store.getState().monitorPaused, true);
+  assert.equal(intervals.size, 0);
+  assert.equal(actions.toggleMonitorPause(), false);
+  assert.equal(store.getState().monitorPaused, false);
+  assert.equal(intervals.size, 1);
+
+  actions.destroy();
+  assert.equal(intervals.size, 0);
+});

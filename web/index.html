@@ -56,18 +56,18 @@
         <img src="/assets/icon.png" alt="Game &amp; Steam Turbo" class="brand-mark" width="28" height="28" />
         <div class="brand-copy">
           <span class="brand-title" translate="no">Game Turbo</span>
-          <span class="brand-meta">下载诊断与加速工作台</span>
+          <span class="brand-meta">下载诊断与加速</span>
         </div>
       </div>
 
       <nav class="rail-nav" aria-label="主导航">
         <div class="nav-section">
           <span class="nav-heading">通用加速</span>
-          <button type="button" class="nav-btn" data-route="game-cdn" aria-current="false">
+          <button type="button" class="nav-btn" data-route="game-cdn" aria-current="false" title="全游戏诊断 &amp; CDN">
             <span class="nav-ico" data-nav-icon="radar" aria-hidden="true"></span>
             <span class="nav-text">全游戏诊断 &amp; CDN</span>
           </button>
-          <button type="button" class="nav-btn" data-route="patch-dl" aria-current="false">
+          <button type="button" class="nav-btn" data-route="patch-dl" aria-current="false" title="多线程补丁加速">
             <span class="nav-ico" data-nav-icon="download" aria-hidden="true"></span>
             <span class="nav-text">多线程补丁加速</span>
           </button>
@@ -75,21 +75,29 @@
 
         <div class="nav-section">
           <span class="nav-heading">Steam 专项</span>
-          <button type="button" class="nav-btn" data-route="steam-scan" aria-current="false">
+          <button type="button" class="nav-btn" data-route="steam-scan" aria-current="false" title="诊断体检">
             <span class="nav-ico" data-nav-icon="pulse" aria-hidden="true"></span>
             <span class="nav-text">诊断体检</span>
           </button>
-          <button type="button" class="nav-btn" data-route="steam-opt" aria-current="false">
+          <button type="button" class="nav-btn" data-route="steam-opt" aria-current="false" title="下载优化">
             <span class="nav-ico" data-nav-icon="sliders" aria-hidden="true"></span>
             <span class="nav-text">下载优化</span>
           </button>
-          <button type="button" class="nav-btn" data-route="steam-net" aria-current="false">
+          <button type="button" class="nav-btn" data-route="steam-net" aria-current="false" title="节点与 DNS">
             <span class="nav-ico" data-nav-icon="globe" aria-hidden="true"></span>
             <span class="nav-text">节点与 DNS</span>
           </button>
-          <button type="button" class="nav-btn" data-route="steam-mon" aria-current="false">
+          <button type="button" class="nav-btn" data-route="steam-mon" aria-current="false" title="实时监控">
             <span class="nav-ico" data-nav-icon="terminal" aria-hidden="true"></span>
             <span class="nav-text">实时监控</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <span class="nav-heading">系统</span>
+          <button type="button" class="nav-btn" data-route="settings" aria-current="false" title="设置">
+            <span class="nav-ico" data-nav-icon="settings" aria-hidden="true"></span>
+            <span class="nav-text">设置</span>
           </button>
         </div>
       </nav>
@@ -110,8 +118,8 @@
         <div class="topbar-left">
           <h1 class="page-title" id="pageTitle">全游戏诊断 &amp; CDN</h1>
           <div class="steam-loc" id="steamLocRead">
-            <span class="loc-chip" id="steamPathLabel" translate="no">正在检测 Steam…</span>
-            <button type="button" class="btn btn-quiet btn-xs" id="btnOpenPathEdit">更改</button>
+            <span class="loc-chip" id="steamPathLabel" translate="no">检测 Steam…</span>
+            <button type="button" class="btn btn-xs" id="btnOpenPathEdit" aria-label="更改 Steam 安装目录">更改</button>
           </div>
           <form class="steam-loc-form hidden" id="steamLocForm">
             <label for="inputSteamDir" class="sr-only">Steam 安装目录</label>
@@ -130,6 +138,22 @@
             <span class="dot" aria-hidden="true"></span>
             <span id="steamChipText">Steam 检测中…</span>
           </span>
+          <div class="chrome-ornament" id="chromeOrnament" role="region" aria-label="深浅主题切换">
+            <div class="theme-seg" role="group" aria-label="浅色或深色主题">
+              <button type="button" class="seg-btn" data-theme-pref="light" aria-pressed="false" title="浅色主题" aria-label="浅色主题">
+                <span data-icon="sun" aria-hidden="true"></span>
+                <span class="seg-label">浅色</span>
+              </button>
+              <button type="button" class="seg-btn" data-theme-pref="dark" aria-pressed="false" title="深色主题" aria-label="深色主题">
+                <span data-icon="moon" aria-hidden="true"></span>
+                <span class="seg-label">深色</span>
+              </button>
+              <button type="button" class="seg-btn" data-theme-pref="system" aria-pressed="false" title="跟随系统主题" aria-label="跟随系统主题">
+                <span data-icon="monitor" aria-hidden="true"></span>
+                <span class="seg-label">系统</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -156,38 +180,12 @@
         <section id="view-steam-opt" class="view-pane" aria-label="Steam 下载优化"></section>
         <section id="view-steam-net" class="view-pane" aria-label="Steam 节点与 DNS"></section>
         <section id="view-steam-mon" class="view-pane" aria-label="Steam 实时监控"></section>
+        <section id="view-settings" class="view-pane" aria-label="界面与外观设置"></section>
       </main>
-    </div>
-
-    <!-- Single-DOM UI Style + Light/Dark Switcher (docked in header bar or floated as Spatial Bottom Ornament) -->
-    <div class="chrome-ornament" id="chromeOrnament" role="region" aria-label="界面风格与主题切换">
-      <div class="style-seg" role="group" aria-label="UI 风格">
-        <button type="button" class="seg-btn" data-ui-style-btn="apple" aria-pressed="false" title="Apple 精致桌面风">Apple</button>
-        <button type="button" class="seg-btn" data-ui-style-btn="material3" aria-pressed="false" title="Material 3 现代动态风">M3</button>
-        <button type="button" class="seg-btn" data-ui-style-btn="nothing" aria-pressed="false" title="Nothing 极客工业风">Nothing</button>
-        <button type="button" class="seg-btn" data-ui-style-btn="spatial" aria-pressed="false" title="Spatial 空间玻璃风">Spatial</button>
-      </div>
-
-      <span class="ornament-divider" aria-hidden="true"></span>
-
-      <div class="theme-seg" role="group" aria-label="浅色或深色主题">
-        <button type="button" class="seg-btn" data-theme-pref="light" aria-pressed="false" title="浅色主题" aria-label="浅色主题">
-          <span data-icon="sun" aria-hidden="true"></span>
-          <span class="seg-label">浅色</span>
-        </button>
-        <button type="button" class="seg-btn" data-theme-pref="dark" aria-pressed="false" title="深色主题" aria-label="深色主题">
-          <span data-icon="moon" aria-hidden="true"></span>
-          <span class="seg-label">深色</span>
-        </button>
-        <button type="button" class="seg-btn" data-theme-pref="system" aria-pressed="false" title="跟随系统主题" aria-label="跟随系统主题">
-          <span data-icon="monitor" aria-hidden="true"></span>
-          <span class="seg-label">系统</span>
-        </button>
-      </div>
     </div>
   </div>
 
-  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+  <div class="toast-stack" id="toastStack" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script type="module" src="/web/js/ui/main.js"></script>
 </body>

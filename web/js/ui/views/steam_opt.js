@@ -22,7 +22,7 @@ export function mountSteamOptView(root, { store, actions }) {
         </div>
         <div class="field" style="margin-bottom:10px">
           <label class="field-label" for="soRegion">Steam 下载地区（CellIDServerOverride）</label>
-          <select id="soRegion" class="select"></select>
+          <select id="soRegion" class="select"><option value="">加载地区列表…</option></select>
         </div>
         <div class="setting-list">
           <div class="setting-row">
@@ -42,7 +42,7 @@ export function mountSteamOptView(root, { store, actions }) {
           <div class="surface-head">
             <div><h2 class="surface-title"><code>steam_dev.cfg</code> 写入预览</h2><p class="surface-desc">写入前自动备份并优雅退出 Steam，避免内存覆写</p></div>
           </div>
-          <pre class="code-view" id="soPreview" style="margin-bottom:12px"></pre>
+          <pre class="code-view" id="soPreview" tabindex="0" role="region" aria-label="steam_dev.cfg 写入预览" style="margin-bottom:12px"></pre>
           <div class="setting-row" style="border-bottom:none;padding:4px 0 12px 0">
             <span class="setting-title">应用后自动重启 Steam</span>
             <label class="switch"><input type="checkbox" id="soAutoRestart" checked /><span class="switch-track"></span></label>
