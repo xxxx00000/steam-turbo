@@ -1,8 +1,8 @@
-# 通用游戏极速下载助手 · Game & Steam Turbo (v2.0)
+# 通用游戏极速下载助手 · Game & Steam Turbo (v2.1)
 
-一款面向 PC 玩家的轻量化 Windows 桌面诊断与下载加速工具（原 **Steam 极速下载助手 / Steam Turbo** 全面升级版），采用 **Neutral Studio 浅色 / 深色双主题桌面界面**（自动跟随 Windows 系统主题并支持一键切换）。
+一款面向 PC 玩家的轻量化 Windows 桌面诊断与下载加速工具，采用全新设计的 **Precision Telemetry Workbench（精密网络仪表台）浅色 / 深色双主题界面**（浅色 Warm Paper + Deep Teal / 深色 Warm Carbon + Signal Teal，自动跟随系统并支持一键瞬切）。
 
-本项目现已覆盖 **「Steam 专项协议调优」「全游戏下载诊断 & CDN 优选」「多线程补丁加速（内置引擎 + 泛用外部下载器适配）」** 三大核心能力，专门解决百兆 / 千兆 / 多千兆宽带下 **各类游戏下载跑不满带宽**、**单连接限速**、**跨省/跨网 CDN 调度** 与 **IPv6/NAT66 瓶颈** 等问题。
+v2.1 按深模块（Deep Module）架构彻底重构并冻结了零回退功能规格（详见 [docs/SPEC.md](./docs/SPEC.md)），覆盖 **「Steam 专项协议调优」「全游戏下载诊断 & CDN 优选」「多线程补丁加速（内置引擎 + 泛用外部下载器适配）」** 三大核心能力。
 
 > **AI 生成说明**：本项目的全部核心诊断/优化逻辑、内置多线程分块引擎、本地服务、双主题桌面前端界面、软件图标、打包脚本与文档均**完全由 Google Gemini 生成**。
 
@@ -64,7 +64,7 @@
 ## 快速开始
 
 ### 方式一：直接运行独立 EXE（推荐）
-从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.0.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
+从本仓库 **[Releases](https://github.com/xxxx00000/steam-turbo/releases)** 下载最新版 `GameSteamTurbo-v2.1.0-win64.exe`，放入任意独立文件夹后双击运行。首次运行会在同级目录自动生成 `backups/` 与 `data/`。
 
 ### 方式二：从源码运行（Windows + Python 3.10+）
 
@@ -105,25 +105,24 @@ powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
 
 ```text
 steam-turbo/
+├── docs/
+│   └── SPEC.md             # 冻结的功能、API 契约与 TDD 测试 Seam 规格基线
 ├── core/
 │   ├── paths.py            # 运行目录与 PyInstaller 打包资源路径定位
-│   ├── game_monitor.py     # 全游戏活跃下载进程监控、远端 IP 归属与自动瓶颈判定
-│   ├── cdn_hosts.py        # 通用游戏 CDN 多 IP 测速与安全临时 hosts 托管（含 UAC 提权）
-│   ├── game_catalog.py     # 游戏补丁直链规则库（永劫无间 / HoYoPlay / 鸣潮 / 手动直链）
-│   ├── downloaders.py      # 内置原生多线程 Range 分块引擎 + 泛用外部下载器适配器
-│   ├── steam_env.py        # Steam 配置、日志解析与进程管理
-│   ├── diagnostics.py      # Steam 10 项体检、双栈并发测速、TCP/TLS 探测与 DNS 对比
-│   └── optimizer.py        # Steam 4 套预设、备份快照、无损回滚与维护工具箱
+│   ├── platform_io.py      # 统一基础设施深模块 + PlatformPort Seam（TTL 缓存 Geo、pinned TLS、合并 SettingsStore）
+│   ├── steam/              # SteamEngine 深模块（config_store + analyzer + __init__ 统一接口）
+│   ├── network_lab.py      # NetworkLab 深模块（全游戏进程诊断、多 DNS CDN 优选与安全临时 hosts）
+│   └── patch_hub.py        # PatchHub 深模块（直链规则库、外部下载器适配与内置 Range 多线程引擎）
 ├── app/
-│   ├── server.py           # 本地回环 REST API（会话 Token 鉴权、异步任务队列）
-│   └── desktop.py          # pywebview (Edge WebView2) 独立桌面窗口与浏览器回退
-├── web/
-│   ├── index.html          # 分组导航与三大核心模块界面
-│   ├── styles.css          # Neutral Studio 浅色/深色双主题设计系统
-│   ├── app.js              # Steam 专项前端逻辑与主题/任务调度
-│   └── game_turbo.js       # 通用游戏诊断、CDN Hosts 与多线程下载器前端逻辑
+│   ├── service.py          # TurboService 应用编排层与异步任务队列
+│   ├── server.py           # 薄壳本地回环 REST API 与 ES Module 静态分发
+│   └── desktop.py          # pywebview (Edge WebView2) 独立桌面窗口（浅/深主题防闪屏）
+├── web/                    # 精密网络仪表台双主题前端（原生 ES Modules，零构建链）
+│   ├── index.html          # 语义化骨架、Skip Link 与首屏同步主题脚本
+│   ├── css/                # tokens.css / base.css / layout.css（同心圆角、阴影环、高对比双色板）
+│   └── js/                 # main.js / store.js / api.js / icons.js / views/*.js
 ├── assets/                 # 软件图标（icon.png / icon.ico）
-├── tests/                  # pytest 单元测试与本地环回 Range 下载端到端测试
+├── tests/                  # 基于 4 个 Seam 的 pytest 测试集 + FakePlatformAdapter & RangeTestServer
 ├── run.py / run.pyw        # 主程序与无控制台启动入口
 ├── build_exe.ps1           # PyInstaller 单文件打包脚本
 ├── requirements.txt        # Python 依赖（仅 pywebview>=5.0，核心引擎零新增依赖）

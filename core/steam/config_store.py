@@ -1,13 +1,18 @@
-"""Steam installation detection, config/log parsing, and process management."""
+"""Internal Steam config, log, backup/restore, and process management."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
 from typing import Any
+
+from core import paths
+from core.platform_io import PlatformPort
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -106,21 +111,75 @@ DEV_CFG_KEYS: list[dict[str, Any]] = [
     },
 ]
 
-
-def _run_silent(cmd: list[str], timeout: int = 10) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-        creationflags=CREATE_NO_WINDOW,
-    )
+PRESETS: dict[str, dict[str, Any]] = {
+    "high_speed": {
+        "id": "high_speed",
+        "name": "高速宽带满速（推荐，500M~2500M+）",
+        "desc": "强制仅走 IPv4 绕过路由器 NAT66/IPv6 异常、关闭 Windows HTTP/2、放宽单主机 Socket 至 24 并加速并发连接爬坡，同时清除隐藏限速。",
+        "cell_id": 0,
+        "use_dev_cfg": True,
+        "disable_dual_stack": True,
+        "disable_http2": True,
+        "max_sockets_per_host": 24,
+        "default_initial_sources": 10,
+        "max_initial_sources": 15,
+        "max_servers_to_request": 20,
+        "rate_improvement": 1.0,
+        "epoch_sec": 3,
+        "clear_throttle": True,
+    },
+    "balanced": {
+        "id": "balanced",
+        "name": "标准宽带稳健（100M~500M / 常规路由）",
+        "desc": "关闭 Windows HTTP/2 并适度放宽并发连接（单主机 12 Socket），默认保留双栈支持，兼容老旧光猫与普通家用路由器。",
+        "cell_id": 0,
+        "use_dev_cfg": True,
+        "disable_dual_stack": False,
+        "disable_http2": True,
+        "max_sockets_per_host": 12,
+        "default_initial_sources": 6,
+        "max_initial_sources": 10,
+        "max_servers_to_request": 20,
+        "rate_improvement": 1.1,
+        "epoch_sec": 5,
+        "clear_throttle": True,
+    },
+    "fix_routing_only": {
+        "id": "fix_routing_only",
+        "name": "仅修复地区与双栈（最小改动）",
+        "desc": "不调整并发连接数，仅将下载地区恢复自动或指定节点，并强制走 IPv4（@bDisableDualStackDownloads 1）与清除限速。",
+        "cell_id": 0,
+        "use_dev_cfg": True,
+        "disable_dual_stack": True,
+        "disable_http2": False,
+        "max_sockets_per_host": 0,
+        "default_initial_sources": 0,
+        "max_initial_sources": 0,
+        "max_servers_to_request": 0,
+        "rate_improvement": 0.0,
+        "epoch_sec": 0,
+        "clear_throttle": True,
+    },
+    "auto_clean": {
+        "id": "auto_clean",
+        "name": "还原 Steam 原厂默认",
+        "desc": "移除 CellID 地区覆盖与 steam_dev.cfg 自定义并发参数，完全恢复 Steam 原厂自动调度行为。",
+        "cell_id": 0,
+        "use_dev_cfg": False,
+        "disable_dual_stack": False,
+        "disable_http2": False,
+        "max_sockets_per_host": 0,
+        "default_initial_sources": 0,
+        "max_initial_sources": 0,
+        "max_servers_to_request": 0,
+        "rate_improvement": 0.0,
+        "epoch_sec": 0,
+        "clear_throttle": False,
+    },
+}
 
 
 def detect_steam_root(override: str | None = None) -> Path | None:
-    """Locate Steam installation directory via override, Windows Registry, or common paths."""
     if override:
         p = Path(override).expanduser()
         if (p / "steam.exe").is_file() or (p / "config" / "config.vdf").is_file():
@@ -169,18 +228,12 @@ def _read_reg_download_throttle() -> int | None:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
             val, _ = winreg.QueryValueEx(key, "DownloadThrottleKbps")
             return int(val)
-    except OSError:
-        return None
-    except (ValueError, TypeError):
+    except (OSError, ValueError, TypeError):
         return None
 
 
 def parse_userdata_download_settings(steam_root: Path) -> dict[str, Any]:
-    """Read displayratesasbits and DownloadThrottleKbps from userdata/*/config/localconfig.vdf."""
-    info: dict[str, Any] = {
-        "display_rates_as_bits": False,
-        "local_throttle_kbps": None,
-    }
+    info: dict[str, Any] = {"display_rates_as_bits": False, "local_throttle_kbps": None}
     udata = steam_root / "userdata"
     if not udata.is_dir():
         return info
@@ -196,7 +249,6 @@ def parse_userdata_download_settings(steam_root: Path) -> dict[str, Any]:
             if mtime > latest_mtime:
                 latest_mtime = mtime
                 latest_file = lc
-
     if not latest_file:
         return info
 
@@ -211,7 +263,6 @@ def parse_userdata_download_settings(steam_root: Path) -> dict[str, Any]:
 
 
 def parse_config_vdf(config_path: Path) -> dict[str, Any]:
-    """Read key download/network settings from Steam config/config.vdf and related user config."""
     info: dict[str, Any] = {
         "exists": config_path.is_file(),
         "cell_id_override": None,
@@ -246,10 +297,8 @@ def parse_config_vdf(config_path: Path) -> dict[str, Any]:
     info["ipv6check_udp_state"] = _find_str("ipv6check_udp_state")
 
     vdf_throttle = _find_int("DownloadThrottleKbps")
-    steam_root = config_path.parent.parent
-    ud_info = parse_userdata_download_settings(steam_root)
+    ud_info = parse_userdata_download_settings(config_path.parent.parent)
     reg_throttle = _read_reg_download_throttle()
-
     throttle_candidates = [
         t for t in (vdf_throttle, ud_info.get("local_throttle_kbps"), reg_throttle) if t is not None and t > 0
     ]
@@ -259,14 +308,12 @@ def parse_config_vdf(config_path: Path) -> dict[str, Any]:
 
 
 def clear_download_throttle(config_path: Path) -> bool:
-    """Clear DownloadThrottleKbps in config.vdf and HKCU registry if present."""
     changed = False
     if config_path.is_file():
         text = config_path.read_text(encoding="utf-8", errors="replace")
         pat = re.compile(r'^([ \t]*)"DownloadThrottleKbps"[ \t]+"[1-9]\d*"[ \t]*$', re.MULTILINE)
         if pat.search(text):
-            new_text = pat.sub(r'\1"DownloadThrottleKbps"\t\t"0"', text)
-            config_path.write_text(new_text, encoding="utf-8")
+            config_path.write_text(pat.sub(r'\1"DownloadThrottleKbps"\t\t"0"', text), encoding="utf-8")
             changed = True
 
     if os.name == "nt":
@@ -287,7 +334,6 @@ def clear_download_throttle(config_path: Path) -> bool:
 
 
 def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
-    """Surgically update or remove CellIDServerOverride & update CurrentCellID in config.vdf."""
     text = config_path.read_text(encoding="utf-8", errors="replace")
     newline = "\r\n" if "\r\n" in text else "\n"
 
@@ -302,8 +348,7 @@ def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
             m = anchor_pat.search(content)
             if m:
                 indent = m.group(1)
-                insert_line = f'{m.group(0)}{newline}{indent}"{key}"\t\t"{value}"'
-                return content[: m.start()] + insert_line + content[m.end() :]
+                return content[: m.start()] + f'{m.group(0)}{newline}{indent}"{key}"\t\t"{value}"' + content[m.end() :]
         steam_pat = re.compile(r'^([ \t]*)"Steam"\r?\n\1\{', re.MULTILINE)
         m = steam_pat.search(content)
         if m:
@@ -321,15 +366,32 @@ def update_config_vdf_cell_id(config_path: Path, cell_id: int | None) -> None:
     config_path.write_text(text, encoding="utf-8")
 
 
+def _safe_int(val: str | None) -> int | None:
+    if val is None:
+        return None
+    try:
+        return int(float(val))
+    except ValueError:
+        return None
+
+
+def _safe_float(val: str | None) -> float | None:
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except ValueError:
+        return None
+
+
 def parse_steam_dev_cfg(cfg_path: Path) -> dict[str, Any]:
-    """Parse existing steam_dev.cfg into structured dict + raw text."""
     raw = ""
     values: dict[str, str] = {}
     if cfg_path.is_file():
         raw = cfg_path.read_text(encoding="utf-8", errors="replace")
         for line in raw.splitlines():
             stripped = line.strip()
-            if not stripped or stripped.startswith("//") or stripped.startswith("#"):
+            if not stripped or stripped.startswith(("//", "#")):
                 continue
             parts = stripped.split(None, 1)
             if len(parts) == 2:
@@ -351,7 +413,6 @@ def parse_steam_dev_cfg(cfg_path: Path) -> dict[str, Any]:
 
 
 def render_steam_dev_cfg(options: dict[str, Any]) -> str:
-    """Render clean UTF-8 (no BOM) steam_dev.cfg content from UI/preset options."""
     lines: list[str] = []
     if options.get("disable_dual_stack"):
         lines.append("@bDisableDualStackDownloads 1")
@@ -373,17 +434,13 @@ def render_steam_dev_cfg(options: dict[str, Any]) -> str:
 
 
 def parse_library_folders(steam_root: Path) -> list[dict[str, Any]]:
-    """Extract Steam library folders and their drive letters from libraryfolders.vdf."""
     vdf_path = steam_root / "steamapps" / "libraryfolders.vdf"
     libraries: list[dict[str, Any]] = []
     if not vdf_path.is_file():
-        drive = steam_root.drive.rstrip("\\")
-        return [{"path": str(steam_root), "drive": drive}]
-
+        return [{"path": str(steam_root), "drive": steam_root.drive.rstrip("\\")}]
     text = vdf_path.read_text(encoding="utf-8", errors="replace")
     for m in re.finditer(r'"path"\s+"([^"]+)"', text):
-        raw_path = m.group(1).replace("\\\\", "\\")
-        p = Path(raw_path)
+        p = Path(m.group(1).replace("\\\\", "\\"))
         libraries.append({"path": str(p), "drive": p.drive.rstrip("\\")})
     if not libraries:
         libraries.append({"path": str(steam_root), "drive": steam_root.drive.rstrip("\\")})
@@ -391,7 +448,6 @@ def parse_library_folders(steam_root: Path) -> list[dict[str, Any]]:
 
 
 def inspect_downloading_folder(steam_root: Path) -> dict[str, Any]:
-    """Count pending/leftover folders inside steamapps/downloading across libraries."""
     dirs = 0
     total_bytes = 0
     for lib in parse_library_folders(steam_root):
@@ -402,20 +458,26 @@ def inspect_downloading_folder(steam_root: Path) -> dict[str, Any]:
             for item in dl_dir.iterdir():
                 if item.is_dir():
                     dirs += 1
-                    # Shallow size estimate for speed (top-level files + 1 level)
                     for sub in item.iterdir():
                         if sub.is_file():
                             total_bytes += sub.stat().st_size
         except OSError:
             continue
-    return {
-        "pending_dirs": dirs,
-        "approx_mb": round(total_bytes / (1024 * 1024), 1),
-    }
+    return {"pending_dirs": dirs, "approx_mb": round(total_bytes / (1024 * 1024), 1)}
+
+
+def _tail_lines(path: Path, max_lines: int) -> list[str]:
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - min(size, max_lines * 240)))
+            return fh.read().decode("utf-8", errors="replace").splitlines()[-max_lines:]
+    except OSError:
+        return []
 
 
 def parse_content_log(steam_root: Path, max_lines: int = 800) -> dict[str, Any]:
-    """Parse Steam logs/content_log.txt for latest-session servers, IPv6 usage, errors, and speeds."""
     log_path = steam_root / "logs" / "content_log.txt"
     result: dict[str, Any] = {
         "exists": log_path.is_file(),
@@ -479,13 +541,7 @@ def parse_content_log(steam_root: Path, max_lines: int = 800) -> dict[str, Any]:
             stype, host, nbytes, secs, mbps = m.groups()
             if stype != "Invalid" and host:
                 stats_list.append(
-                    {
-                        "type": stype,
-                        "host": host,
-                        "bytes": int(nbytes),
-                        "seconds": int(secs),
-                        "mbps": float(mbps),
-                    }
+                    {"type": stype, "host": host, "bytes": int(nbytes), "seconds": int(secs), "mbps": float(mbps)}
                 )
         if fail_pat.search(line):
             result["chunk_failures"] += 1
@@ -495,120 +551,112 @@ def parse_content_log(steam_root: Path, max_lines: int = 800) -> dict[str, Any]:
     result["overseas_caches"] = sorted(overseas_set)
     result["domestic_cdns"] = sorted(domestic_set)
     result["server_stats"] = stats_list[-15:]
-    result["recent_events"] = [l for l in session_lines[-30:] if l.strip()]
+    result["recent_events"] = [ln for ln in session_lines[-30:] if ln.strip()]
     return result
 
 
 def parse_connection_log_ipv6(steam_root: Path) -> str:
-    """Extract external IPv6 reported by Steam's ipv6check-http test if present."""
     log_path = steam_root / "logs" / "connection_log.txt"
     if not log_path.is_file():
         return ""
-    lines = _tail_lines(log_path, 200)
     pat = re.compile(r"external address = '([^']+)'")
-    for line in reversed(lines):
+    for line in reversed(_tail_lines(log_path, 200)):
         if m := pat.search(line):
             return m.group(1)
     return ""
 
 
-def get_steam_processes() -> list[dict[str, Any]]:
-    """Return running Steam process names and PIDs without opening a console."""
+def get_steam_processes(platform: PlatformPort) -> list[dict[str, Any]]:
     if os.name != "nt":
         return []
-    ps_cmd = (
-        "Get-Process steam* -ErrorAction SilentlyContinue | "
-        "Select-Object Name, Id | ConvertTo-Json -Compress"
+    out = platform.run_powershell(
+        "Get-Process steam* -ErrorAction SilentlyContinue | Select-Object Name, Id | ConvertTo-Json -Compress",
+        timeout=6,
     )
+    if not out:
+        return []
     try:
-        proc = _run_silent(["powershell", "-NoProfile", "-Command", ps_cmd], timeout=6)
-        out = proc.stdout.strip()
-        if not out:
-            return []
-        import json
-
         data = json.loads(out)
-        if isinstance(data, dict):
-            return [data]
-        return list(data)
+        return [data] if isinstance(data, dict) else list(data)
     except Exception:
         return []
 
 
-def is_steam_running() -> bool:
-    return any(str(p.get("Name", "")).lower() == "steam" for p in get_steam_processes())
+def is_steam_running(platform: PlatformPort) -> bool:
+    return any(str(p.get("Name", "")).lower() == "steam" for p in get_steam_processes(platform))
 
 
-def shutdown_steam(steam_root: Path, timeout: int = 15) -> bool:
-    """Gracefully shut down Steam so it won't overwrite config.vdf on exit."""
-    if not is_steam_running():
+def shutdown_steam(steam_root: Path, platform: PlatformPort, timeout: int = 15) -> bool:
+    if not is_steam_running(platform):
         return True
     steam_exe = steam_root / "steam.exe"
     if steam_exe.is_file():
         try:
-            subprocess.Popen(
-                [str(steam_exe), "-shutdown"],
-                creationflags=CREATE_NO_WINDOW,
-            )
+            subprocess.Popen([str(steam_exe), "-shutdown"], creationflags=CREATE_NO_WINDOW)
         except OSError:
             pass
 
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if not get_steam_processes():
+        if not get_steam_processes(platform):
             return True
         time.sleep(1.0)
 
     for proc_name in ("steam.exe", "steamwebhelper.exe"):
-        try:
-            _run_silent(["taskkill", "/F", "/IM", proc_name], timeout=5)
-        except Exception:
-            pass
+        platform.run_cmd(["taskkill", "/F", "/IM", proc_name], timeout=5)
     time.sleep(1.0)
-    return not is_steam_running()
+    return not is_steam_running(platform)
 
 
-def launch_steam(steam_root: Path) -> tuple[bool, str]:
-    """Launch Steam in the interactive user desktop session."""
-    steam_exe = steam_root / "steam.exe"
-    if not steam_exe.is_file():
-        return False, f"未找到 {steam_exe}"
-    try:
-        if os.name == "nt" and hasattr(os, "startfile"):
-            os.startfile(str(steam_exe))
-        else:
-            subprocess.Popen([str(steam_exe)], start_new_session=True)
-        return True, "已发送启动指令"
-    except Exception as exc:
-        return False, str(exc)
+def create_backup(steam_root: Path, label: str = "manual") -> dict[str, Any]:
+    paths.ensure_runtime_dirs()
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    safe_label = "".join(c for c in label if c.isalnum() or c in ("-", "_")) or "snap"
+    backup_id = f"{ts}_{safe_label}"
+    target_dir = paths.backups_dir() / backup_id
+    suffix = 1
+    while target_dir.exists():
+        backup_id = f"{ts}_{safe_label}_{suffix}"
+        target_dir = paths.backups_dir() / backup_id
+        suffix += 1
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    config_vdf = steam_root / "config" / "config.vdf"
+    dev_cfg = steam_root / "steam_dev.cfg"
+    vdf_info = parse_config_vdf(config_vdf)
+
+    has_config_vdf = config_vdf.is_file()
+    has_dev_cfg = dev_cfg.is_file()
+    if has_config_vdf:
+        shutil.copy2(config_vdf, target_dir / "config.vdf")
+    if has_dev_cfg:
+        shutil.copy2(dev_cfg, target_dir / "steam_dev.cfg")
+
+    manifest = {
+        "id": backup_id,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "label": label,
+        "steam_root": str(steam_root),
+        "has_config_vdf": has_config_vdf,
+        "has_steam_dev_cfg": has_dev_cfg,
+        "cell_id_override": vdf_info.get("cell_id_override"),
+        "current_cell_id": vdf_info.get("current_cell_id"),
+    }
+    (target_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
 
 
-def _tail_lines(path: Path, max_lines: int) -> list[str]:
-    try:
-        with path.open("rb") as fh:
-            fh.seek(0, os.SEEK_END)
-            size = fh.tell()
-            chunk = min(size, max_lines * 240)
-            fh.seek(max(0, size - chunk))
-            data = fh.read().decode("utf-8", errors="replace")
-        return data.splitlines()[-max_lines:]
-    except OSError:
-        return []
-
-
-def _safe_int(val: str | None) -> int | None:
-    if val is None:
-        return None
-    try:
-        return int(float(val))
-    except ValueError:
-        return None
-
-
-def _safe_float(val: str | None) -> float | None:
-    if val is None:
-        return None
-    try:
-        return float(val)
-    except ValueError:
-        return None
+def list_backups() -> list[dict[str, Any]]:
+    paths.ensure_runtime_dirs()
+    items: list[dict[str, Any]] = []
+    for child in paths.backups_dir().iterdir():
+        if not child.is_dir():
+            continue
+        mf = child / "manifest.json"
+        if mf.is_file():
+            try:
+                items.append(json.loads(mf.read_text(encoding="utf-8")))
+            except Exception:
+                continue
+    items.sort(key=lambda x: str(x.get("id", "")), reverse=True)
+    return items[:30]

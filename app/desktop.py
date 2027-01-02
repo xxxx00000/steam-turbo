@@ -7,7 +7,8 @@ import os
 import threading
 import webbrowser
 
-from app.server import AppBackend, create_server
+from app.server import create_server
+from app.service import TurboService
 from core import paths
 
 APP_TITLE = "通用游戏极速下载助手 · Game & Steam Turbo"
@@ -22,16 +23,12 @@ def _set_windows_app_id() -> None:
 
 
 def _is_windows_light_theme() -> bool:
-    """Detect Windows AppsUseLightTheme preference to avoid WebView2 startup flash."""
     if os.name != "nt":
         return True
     try:
         import winreg
 
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        ) as key:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
             val, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
             return bool(val)
     except OSError:
@@ -40,15 +37,13 @@ def _is_windows_light_theme() -> bool:
 
 def _resolve_icon_path() -> str | None:
     icon_path = paths.assets_dir() / "icon.ico"
-    if icon_path.is_file():
-        return str(icon_path)
-    return None
+    return str(icon_path) if icon_path.is_file() else None
 
 
 def launch(*, browser_only: bool = False, port: int = 0) -> int:
     _set_windows_app_id()
-    backend = AppBackend()
-    server, _token = create_server(backend, host="127.0.0.1", port=port)
+    service = TurboService()
+    server, _token = create_server(service, host="127.0.0.1", port=port)
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
 
@@ -59,7 +54,7 @@ def launch(*, browser_only: bool = False, port: int = 0) -> int:
         try:
             import webview
 
-            bg_color = "#f7f7f8" if _is_windows_light_theme() else "#0d0d0f"
+            bg_color = "#f4f2ee" if _is_windows_light_theme() else "#111110"
             webview.create_window(
                 APP_TITLE,
                 url=url,
@@ -68,17 +63,13 @@ def launch(*, browser_only: bool = False, port: int = 0) -> int:
                 min_size=(960, 640),
                 background_color=bg_color,
             )
-            webview.start(
-                gui="edgechromium",
-                debug=False,
-                icon=_resolve_icon_path(),
-            )
+            webview.start(gui="edgechromium", debug=False, icon=_resolve_icon_path())
             server.shutdown()
             return 0
         except Exception as exc:
-            print(f"[Steam Turbo] pywebview 启动失败，自动切换为浏览器打开: {exc}")
+            print(f"[Game & Steam Turbo] pywebview 启动失败，自动切换为浏览器打开：{exc}")
 
-    print(f"[Steam Turbo] 服务已启动: {url}")
+    print(f"[Game & Steam Turbo] 服务已启动：{url}")
     print("按 Ctrl+C 停止服务。")
     webbrowser.open(url)
     try:
